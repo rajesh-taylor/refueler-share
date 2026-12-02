@@ -1,6 +1,7 @@
 // Harness stand-in for Cloudflare Turnstile. ?ts=click makes it ask for a click; ?ts=slow passes
 // after 4 s; ?ts=fail fails the first check (error-callback) and passes after reset();
 // ?ts=blocked never defines window.turnstile, like a blocked script (Share-Copy-2).
+// The box sits on a text line, as Cloudflare's does, so the gate's fit is tested (2 Dec 2026).
 (function () {
   const mode = new URLSearchParams(location.search).get('ts') || 'pass';
   if (mode === 'blocked') return;
@@ -10,7 +11,7 @@
     const { el, o } = widgets[id];
     el.innerHTML = '';
     const box = document.createElement('div');
-    box.style.cssText = 'height:65px;border:1px dashed currentColor;opacity:.6;display:flex;align-items:center;padding:0 16px;font:14px sans-serif;cursor:pointer;width:100%;box-sizing:border-box';
+    box.style.cssText = 'height:65px;border:1px dashed currentColor;opacity:.6;display:inline-block;overflow:hidden;padding:0 16px;font:14px/63px sans-serif;cursor:pointer;width:100%;box-sizing:border-box';
     const pass = () => { box.textContent = '✓ Success! (stub)'; o.callback && o.callback('stub-token-' + id + '-' + Date.now()); };
     if (mode === 'click') {
       o['before-interactive-callback'] && o['before-interactive-callback']();

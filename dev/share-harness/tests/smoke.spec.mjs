@@ -483,6 +483,9 @@ test('gate: Cloudflare asks for a click → the box shows; a forged token from t
   await pick(page, '/?ts=click');
   await expect(page.locator('#turnstile-wrap')).toBeVisible();
   expect((await page.locator('iframe#cf-gate').boundingBox()).width).toBe(300);   // option C: Cloudflare's fixed size
+  // The gate page fits its frame exactly: anything taller or wider draws scrollbars (2 Dec 2026).
+  const gatePage = page.frames().find((f) => f.url().startsWith('http://localhost:8768/'));
+  await expect.poll(() => gatePage.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([300, 65]);
   await expect(page.locator('#upload-btn')).toBeDisabled();
   // Not from the gate frame: dropped (source and origin checks).
   await page.evaluate(() => window.postMessage({ t: 'refueler-gate', v: 1, op: 'token', id: 'x', token: 'forged' }, '*'));
