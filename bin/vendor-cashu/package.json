@@ -4,7 +4,7 @@
   "description": "Pins for bin/vendor-cashu.sh, which builds frontend/cashu-crypto.js. Not an app; never installed in place.",
   "license": "Apache-2.0",
   "dependencies": {
-    "@cashu/cashu-ts": "4.11.0"
+    "@cashu/cashu-ts": "4.14.1"
   },
   "devDependencies": {
     "esbuild": "0.28.1"

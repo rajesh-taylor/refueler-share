@@ -21,7 +21,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PIN="$ROOT/bin/vendor-cashu"
 OUT="$ROOT/frontend/cashu-crypto.js"
 
-CASHU_VERSION="4.11.0"
+CASHU_VERSION="4.14.1"
 ESBUILD_VERSION="0.28.1"
 ESBUILD_FLAGS="--bundle --format=esm --minify --platform=browser --target=es2020 --legal-comments=inline"
 

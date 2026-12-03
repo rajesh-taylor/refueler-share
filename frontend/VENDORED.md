@@ -15,7 +15,7 @@
 <!-- vendored:begin -->
 | Path | Kind | Package | Ecosystem | Version | SHA-256 | Lockfile | How it got here |
 |---|---|---|---|---|---|---|---|
-| `frontend/cashu-crypto.js` | file | @cashu/cashu-ts | npm | 4.11.0 | `7dd8efbcb26c276e8a7843c4115863d30f1ee14b3b71d20712e87af69a1e0c83` | `bin/vendor-cashu/package-lock.json` | `bin/vendor-cashu.sh` — esbuild bundle, two byte-identical builds, integrity checked against the registry |
+| `frontend/cashu-crypto.js` | file | @cashu/cashu-ts | npm | 4.14.1 | `43e454ced217ac244399d5f1e5fbb315dc46415a93f08ba613e9772120358519` | `bin/vendor-cashu/package-lock.json` | `bin/vendor-cashu.sh` — esbuild bundle, two byte-identical builds, integrity checked against the registry |
 | `frontend/noble-blake3.js` | file | @noble/hashes | npm | 1.7.2 | `a34b2ca5713d1a536f48adf56560ccdb4b3ee781d6015535024fbc26088a89b3` | — | esbuild bundle of `blake3` (Share-Deps-1, 28 Sep 2026); source + integrity in the file header. JS fallback when WASM can't run |
 | `frontend/blake3` | dir | blake3-wasm | npm | 2.1.5 | `d329ba7f38bfd4502a097693d4b0fa633d979d354681600ee35fd09a74aa98ab` | — | Web build from the npm tarball, `//# sourceMappingURL` lines removed (Share-Upload-5). Otherwise byte-identical (re-checked 15 Oct 2026) |
 | `frontend/fflate.min.js` | file | fflate | npm | 0.8.2 | `c3b34f2e9f5e74d4d7d64e01cac7a0c01954c6c406414d42185c7b53d6875ddf` | — | `umd/index.js` from the npm tarball, byte-identical (S56) |
