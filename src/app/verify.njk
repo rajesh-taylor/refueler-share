@@ -57,7 +57,7 @@ node bin/verify-live.mjs</code></pre>
         <pre class="vf-cmd"><code>git clone {{ gh }}.git
 cd refueler-share
 git checkout {{ tag }}
-npm ci
+npm ci --ignore-scripts
 bin/ship-app.sh --rebuild {{ tag }} {{ release.prev }}
 curl -sL {{ sums }} | diff - build/release/SHA256SUMS</code></pre>
         <p>No output means every file matches. One file isn’t in the source: the Satoshi font in the header, which its licence lets us serve but not publish. The rebuild leaves an empty file in its place and lists the official file’s fingerprint, which you can check against the copy in Fontshare’s own download.</p>
