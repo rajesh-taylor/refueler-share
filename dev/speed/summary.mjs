@@ -51,6 +51,7 @@ export function digest(c) {
     down_mbps: c.network?.down_mbps ?? null,
     up_mbps: c.network?.up_mbps ?? null,
     rpm: c.network?.rpm ?? null,
+    idle_rtt_ms: c.network?.idle_rtt_ms ?? null,
     link: c.link ?? null,
     power: c.power?.source ?? null,
     vpn: v.connected == null ? null : v.connected ? [v.multihop && 'multihop', v.daita && 'daita'].filter(Boolean).join('+') || 'on' : 'off',

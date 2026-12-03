@@ -135,7 +135,7 @@ test('summary rows (for the flags): per engine × page, digest only, competitor/
     run('2026-10-17T12:00:00.000Z', 1, 1, { slow: true }),
   ].flatMap(rowsFromRun);
   assert.equal(rows.length, 1);
-  assert.deepEqual(rows[0].cond, { down_mbps: 287.6, up_mbps: 18, rpm: 99, link: 'wifi', power: 'battery', vpn: 'multihop+daita', exit_city: 'London' });
+  assert.deepEqual(rows[0].cond, { down_mbps: 287.6, up_mbps: 18, rpm: 99, idle_rtt_ms: 84.1, link: 'wifi', power: 'battery', vpn: 'multihop+daita', exit_city: 'London' });
   assert.equal(rows[0].median.ttfb, 200);
   assert.equal(rows[0].engine_version, '26.0');
 });

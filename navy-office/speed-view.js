@@ -7,7 +7,8 @@
  *
  * Written for the strict CSP (worker/src/admin_headers.js): no inline handlers, no HTML strings — every value
  * from a file goes in through textContent, setAttribute or CSSOM (element.style), never innerHTML.
- * Two colours: ink and gold. Gold = Safari's engine (WebKit) or Share; ⚑ = a rise over 20 %.
+ * Two colours: ink and gold. Gold = Safari's engine (WebKit) or Share; ⚑ = a rise over 20 % on the median
+ * of the last four weeks with a run (Share-Snags-3), with any network change beside it.
  */
 'use strict';
 
@@ -23,6 +24,8 @@ const SpeedView = (() => {
   const METRIC_NAME = { ready: 'Ready', fcp: 'First paint', lcp: 'Largest paint' };
   const DASH = { webkit: null, chromium: null, firefox: '6 4', brave: '1 4' };
   const RISE = 0.2;
+  const BASE_WEEKS = 4;   // a flag compares with the median of this many earlier weeks
+  const NET = [['rpm', 'RPM', ''], ['down_mbps', 'down', ' Mbps'], ['up_mbps', 'up', ' Mbps'], ['idle_rtt_ms', 'idle round trip', ' ms']];
   const REPO = '/Users/rajeshtaylor/Documents/refueler-share';
   const MAX_BYTES = 5 << 20;
 
@@ -49,6 +52,12 @@ const SpeedView = (() => {
   const ms = (x) => (num(x) == null ? '—' : Math.round(x).toLocaleString('en-GB'));
   const secs = (x) => (num(x) == null ? '—' : `${(x / 1000).toFixed(2)} s`);
   const pct = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(Math.round(x * 100))} %`;
+  function median(xs) {
+    const v = xs.filter((x) => num(x) != null).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const m = v.length >> 1;
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
   const words = (n) => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][n] ?? String(n);
 
   // ── time: weeks start Monday, London time ────────────────────────────────────────────────
@@ -72,7 +81,7 @@ const SpeedView = (() => {
   function cond(c) {
     if (!c || typeof c !== 'object') return null;
     return {
-      down_mbps: num(c.down_mbps), up_mbps: num(c.up_mbps), rpm: num(c.rpm),
+      down_mbps: num(c.down_mbps), up_mbps: num(c.up_mbps), rpm: num(c.rpm), idle_rtt_ms: num(c.idle_rtt_ms),
       link: str(c.link, /^(wifi|ethernet|iphone|other)$/), power: str(c.power, /^(ac|battery)$/),
       vpn: str(c.vpn, /^(off|on|multihop|daita|multihop\+daita)$/), exit_city: str(c.exit_city, /^[\p{L}][\p{L} .'-]{0,39}$/u),
     };
@@ -159,9 +168,26 @@ const SpeedView = (() => {
   }
   const weeksFor = (runs, place) => [...new Set(runs.filter((r) => r.place === place && LABELS.includes(r.label)).map((r) => weekOf(r.when)))].sort();
   const placesOf = (runs) => [...new Set(runs.map((r) => r.place).filter(Boolean))].sort();
-  function prevRun(runs, place, label, week) {
-    for (const w of weeksFor(runs, place).filter((x) => x < week).reverse()) { const r = weekRun(runs, place, label, w); if (r) return r; }
-    return null;
+  // The runs a flag compares with: one per earlier week (the week's own rule), the last BASE_WEEKS of them.
+  function baseRuns(runs, place, label, week) {
+    const out = [];
+    for (const w of weeksFor(runs, place).filter((x) => x < week).reverse()) {
+      const r = weekRun(runs, place, label, w);
+      if (r) out.push(r);
+      if (out.length === BASE_WEEKS) break;
+    }
+    return out;
+  }
+  // Network beside a flag: each measure that moved more than 20 % from its median over the same runs.
+  function netChange(run, base) {
+    if (!run?.cond) return '';
+    const bits = [];
+    for (const [k, name, unit] of NET) {
+      const now = run.cond[k], usual = median(base.map((r) => r.cond?.[k]));
+      if (num(now) == null || !usual) continue;
+      if (Math.abs(now - usual) / usual > RISE) bits.push(`${name} ${Math.round(now)}${unit} (usual ${Math.round(usual)})`);
+    }
+    return bits.join(', ');
   }
   function niceMax(v) {
     for (const s of [100, 200, 250, 500, 1000, 2000, 2500, 5000]) if (v / s <= 5) return { max: Math.ceil(v / s) * s, step: s };
@@ -389,18 +415,24 @@ const SpeedView = (() => {
       if (!st.place) return [...noPlace(), earlier()];
       const weeks = weeksFor(placed, st.place);
       const wk = weeks.includes(st.week) ? st.week : weeks.at(-1);
-      const cur = {}, prev = {};
-      for (const l of LABELS) { cur[l] = weekRun(placed, st.place, l, wk); prev[l] = prevRun(placed, st.place, l, wk); }
-      const prevWeek = LABELS.map((l) => prev[l]).find(Boolean);
-      const rises = [];
+      const cur = {}, base = {}, net = {};
+      for (const l of LABELS) { cur[l] = weekRun(placed, st.place, l, wk); base[l] = baseRuns(placed, st.place, l, wk); net[l] = netChange(cur[l], base[l]); }
+      const usual = (l, e, p) => median(base[l].map((r) => r.results?.[e]?.[p]?.ready));
+      const baseWeeks = [...new Set(LABELS.flatMap((l) => base[l].map((r) => weekOf(r.when))))].sort();
+      const prevWeek = baseWeeks.length > 0;
+      const rises = [], netFlagged = new Set();
       for (const p of PAGES) for (const l of LABELS) for (const e of ENGINES) {
-        const a = prev[l]?.results?.[e]?.[p]?.ready, b = cur[l]?.results?.[e]?.[p]?.ready;
-        if (num(a) && num(b) != null && (b - a) / a > RISE) rises.push(`${ENGINE_NAME[e]} · ${PAGE_NAME[p]} · ${LABEL_NAME[l]} ${pct((b - a) / a)}`);
+        const a = usual(l, e, p), b = cur[l]?.results?.[e]?.[p]?.ready;
+        if (num(a) && num(b) != null && (b - a) / a > RISE) {
+          rises.push(`${ENGINE_NAME[e]} · ${PAGE_NAME[p]} · ${LABEL_NAME[l]} ${pct((b - a) / a)}${net[l] && !netFlagged.has(l) ? ` — network: ${net[l]}` : ''}`);
+          netFlagged.add(l);
+        }
       }
+      const baseName = baseWeeks.length === 1 ? weekName(baseWeeks[0]) : `the median of ${words(baseWeeks.length).toLowerCase()} weeks, ${weekName(baseWeeks[0])} – ${weekName(baseWeeks.at(-1)).slice(4)}`;
       const w0 = cur['vpn-off']?.results?.webkit?.['/']?.ready, w1 = cur['vpn-on-daita']?.results?.webkit?.['/']?.ready;
-      const head = `Upload page on Safari’s engine: ready in ${secs(w0)} with the VPN off, ${secs(w1)} with it on. ${rises.length ? `${words(rises.length)} rise${rises.length > 1 ? 's' : ''} over 20 % on the week before: ${rises.join('; ')}.` : prevWeek ? 'Nothing rose more than 20 % on the week before.' : 'First week here, so nothing to compare yet.'}`;
+      const head = `Upload page on Safari’s engine: ready in ${secs(w0)} with the VPN off, ${secs(w1)} with it on. ${rises.length ? `${words(rises.length)} rise${rises.length > 1 ? 's' : ''} over 20 % on ${baseName}: ${rises.join('; ')}.` : prevWeek ? `Nothing rose more than 20 % on ${baseName}.` : 'First week here, so nothing to compare yet.'}`;
       const all = [];
-      for (const l of LABELS) for (const p of PAGES) for (const e of ENGINES) all.push(cur[l]?.results?.[e]?.[p]?.ready, prev[l]?.results?.[e]?.[p]?.ready);
+      for (const l of LABELS) for (const p of PAGES) for (const e of ENGINES) all.push(cur[l]?.results?.[e]?.[p]?.ready, usual(l, e, p));
       const { max } = niceMax(Math.max(100, ...all.filter((v) => num(v) != null)) * 1.04);
       // Four charts — page × VPN — one per sub-tab; Full view steps through all four with ← / →.
       const COMBOS = PAGES.flatMap((p) => LABELS.map((l) => [p, l]));
@@ -408,15 +440,16 @@ const SpeedView = (() => {
       const chart = ([p, l], big) => {
         const panel = el('section', { class: `sv-panel${big ? ' sv-panel-big' : ''}`, 'aria-label': comboName([p, l]) });
         panel.append(cur[l] ? bars({
-          max, aria: `${comboName([p, l])}, ready in ms`, tickName: 'week before', host: () => panel,
+          max, aria: `${comboName([p, l])}, ready in ms`, tickName: 'on usual', host: () => panel,
           rows: ENGINES.map((e) => {
             const m = cur[l].results?.[e]?.[p] || {};
-            const was = prev[l]?.results?.[e]?.[p]?.ready;
+            const was = usual(l, e, p);
             const d = num(was) && num(m.ready) != null ? (m.ready - was) / was : null;
+            const rise = d != null && d > RISE;
             return {
               name: ENGINE_NAME[e], gold: e === 'webkit', value: m.ready, tick: was,
-              extra: d == null ? '' : `${d > RISE ? '⚑ ' : ''}${pct(d)}`, rise: d != null && d > RISE,
-              tip: () => [[`${ENGINE_NAME[e]} · ${comboName([p, l])}`, '', true], ['Ready', `${ms(m.ready)} ms`], ['First paint', `${ms(m.fcp)} ms`], ['Largest paint', `${ms(m.lcp)} ms`], ['Requests', ms(m.requests)], ['Week before', num(was) == null ? '—' : `${ms(was)} ms`]],
+              extra: d == null ? '' : `${rise ? '⚑ ' : ''}${pct(d)}${rise && net[l] ? ' · network' : ''}`, rise,
+              tip: () => [[`${ENGINE_NAME[e]} · ${comboName([p, l])}`, '', true], ['Ready', `${ms(m.ready)} ms`], ['First paint', `${ms(m.fcp)} ms`], ['Largest paint', `${ms(m.lcp)} ms`], ['Requests', ms(m.requests)], [`Usual (median of ${base[l].length})`, num(was) == null ? '—' : `${ms(was)} ms`], ...(net[l] ? [['Network', net[l]]] : [])],
             };
           }),
         }) : el('p', { class: 'sv-quiet', text: `No ${LABEL_NAME[l]} run this week.` }));
@@ -432,12 +465,12 @@ const SpeedView = (() => {
         el('div', { class: 'sv-controls' },
           placeSelect(),
           select('Week', weeks.slice().reverse().map((w) => [w, weekName(w)]), wk, set('week')),
-          el('span', { class: 'sv-controls-note', text: prevWeek ? `Tick = ${weekName(weekOf(prevWeek.when))}` : '' })),
+          el('span', { class: 'sv-controls-note', text: prevWeek ? `Tick = usual: ${baseName}` : '' })),
         el('div', { class: 'sv-conds' }, LABELS.map((l) => cur[l]).filter(Boolean).map(condLine)),
         subtabs,
         chart(COMBOS[k], false),
         el('div', { class: 'sv-under' },
-          el('p', { class: 'sv-note', text: 'Ready = the page’s load event, in milliseconds, median of 5 cold loads. The thin mark is the week before. Gold = Safari’s engine. Hover a row for paints and requests; in Full view, ← and → step through the four charts.' }),
+          el('p', { class: 'sv-note', text: 'Ready = the page’s load event, in milliseconds, median of 5 cold loads. The thin mark is the usual time: the median of the last four weeks with a run, which a ⚑ (over 20 % slower) compares with; “network” beside a flag means down/up, RPM or idle round trip moved more than 20 % from its own usual too. Gold = Safari’s engine. Hover a row for paints and requests; in Full view, ← and → step through the four charts.' }),
           fullView(slides, k)),
         others.length ? el('p', { class: 'sv-quiet', text: `Also this week: ${others.map((r) => `${when(r.when)} ${LABEL_NAME[r.label] || r.label || ''}${r.note ? ` “${r.note}”` : ''}`).join(' · ')}` }) : null,
         earlier(),
