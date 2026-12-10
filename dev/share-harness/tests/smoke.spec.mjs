@@ -58,8 +58,8 @@ async function sender(page, browserName, problems) {
   return page;
 }
 
-async function receiver(browser, problems, save = SAVE_BLOB) {
-  const context = await browser.newContext({ acceptDownloads: true });
+async function receiver(browser, problems, save = SAVE_BLOB, userAgent = undefined) {
+  const context = await browser.newContext({ acceptDownloads: true, ...(userAgent ? { userAgent } : {}) });
   await context.addInitScript(save);
   const page = await context.newPage();
   watch(page, problems);
@@ -163,6 +163,39 @@ test('send, then a stranger downloads the same bytes', async ({ page, browser, b
   await openCard(rx, link, file);
   const got = await saved(rx, () => rx.locator('#rc-download-btn').click());
   expect(sha(got)).toBe(sha(file.bytes));
+  await rx.context().close();
+  expect(problems).toEqual([]);
+});
+
+// Share-Save-Blind-1: a client's folder reached "Downloaded." in her phone's mail app and
+// never appeared. The card now warns in an app's own browser, and the finished screen keeps
+// the file for Save again (it used to be gone 10 s after the first hand-over).
+const IOS_MAIL_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+test('an app\u2019s own browser: Copy link carries the whole link; Save again works after 10 s', async ({ page, browser, browserName }) => {
+  test.setTimeout(120_000);
+  const problems = [];
+  await sender(page, browserName, problems);
+  const file = makeFile('save-again.bin', 64 * 1024);
+  const link = await send(page, file);
+
+  const rx = await receiver(browser, problems, SAVE_BLOB, IOS_MAIL_APP);
+  await rx.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async (t) => { window.__copied = t; } } });
+  });
+  await openCard(rx, link, file);
+  await expect(rx.locator('#rc-inapp-note')).toContainText('open it in Safari');
+  await rx.locator('#rc-copy-link').click();
+  await expect(rx.locator('#rc-copy-link')).toHaveText('Copied — paste it into Safari');
+  expect(await rx.evaluate(() => window.__copied)).toBe(link);
+  expect(new URL(rx.url()).hash).toBe('');                       // the bar is still cleared
+
+  const first = await saved(rx, () => rx.locator('#rc-download-btn').click());
+  expect(sha(first)).toBe(sha(file.bytes));
+  await expect(rx.locator('#rx-done-where')).toHaveText('On iPhone, it is in the Files app, under Downloads — not in Photos.');
+  await rx.waitForTimeout(11_000);
+  const again = await saved(rx, () => rx.locator('#rx-done-again').click());
+  expect(sha(again)).toBe(sha(file.bytes));
   await rx.context().close();
   expect(problems).toEqual([]);
 });

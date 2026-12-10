@@ -59,6 +59,7 @@ import { _startDownloadStream, _startDownload } from './download-save.js';
 import { $, _showSheet, _showNotice, _showWindowClosed, _setUnlockError, _showPreDownloadModal,
          _renderHiddenFileName, _showLinkInactive, _showLinkRemoved, _showDownloadError, _setReference, _showStopped } from './download-sheets.js';
 import { PROGRAM_NOTE, programBeforeDownload } from './download-program.js';
+import { inAppBrowser, IN_APP_NOTE } from './download-where.js';
 import { _at, _fmtTime, _fmtDateTime, _sameDay, _countdown, _untilOpen } from './download-time.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,6 +103,12 @@ async function _enterDownloadMode(detected, domRefs, state, helpers) {
   state.sessionAesKey = isV2
     ? await derivePartKey(rawKeyBytes, ['decrypt'])
     : await crypto.subtle.importKey('raw', rawKeyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+
+  // Share-Save-Blind-1: in a mail or social app's own browser, keep the whole link on
+  // this page (memory only) for Copy link — the app's "Open in Safari" would get the bare
+  // address once the bar is cleared below. Copied only on the recipient's own press.
+  const inApp    = inAppBrowser(navigator.userAgent);
+  const fullLink = inApp ? location.href : null;
 
   // Clear fragment + query from URL bar now (key is imported, no longer needed)
   history.replaceState(null, '', location.pathname);
@@ -226,6 +233,23 @@ async function _enterDownloadMode(detected, domRefs, state, helpers) {
   if (programBeforeDownload(fileName)) {
     $('rc-program').textContent = PROGRAM_NOTE.file;
     $('rc-program').hidden = false;
+  }
+
+  // Share-Save-Blind-1: say it before the download, while there's still a way round.
+  if (inApp) {
+    helpers.reportError('in_app_browser', inApp, `uuid:${uuid.slice(0,8)}`);
+    $('rc-inapp-note').textContent = IN_APP_NOTE[inApp];
+    $('rc-inapp-note').hidden = false;
+    const copyBtn = $('rc-copy-link');
+    copyBtn.hidden = false;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(fullLink);
+        copyBtn.textContent = inApp === 'ios' ? 'Copied — paste it into Safari' : 'Copied — paste it into Chrome';
+      } catch {
+        copyBtn.textContent = 'Couldn’t copy — use the app’s share menu';
+      }
+    });
   }
 
   // ── Card state: ready, or timed window not yet open (items 2, 3, 6) ───────

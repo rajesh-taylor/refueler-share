@@ -9,6 +9,7 @@ import { $, _showSheet, _showStopped, _showProgress, _setBar, _makeDlProgress, _
          _showDownloadError } from './download-sheets.js';
 import { _showNotesCard } from './download-notes.js';
 import { makeProgramCheck, PROGRAM_NOTE } from './download-program.js';
+import { whereItLands, SAVE_AGAIN_NOTE } from './download-where.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // _showIntegrityFailure — the honest, user-facing integrity failure state.
@@ -151,13 +152,21 @@ export async function _startDownload(uuid, meta, fileName, willSelfDestruct, dom
   }
 
   const blob    = new Blob(decrypted, { type: 'application/octet-stream' });
+  chunks.length = 0; decrypted.length = 0;   // the Blob holds the bytes now
+  // Share-Save-Blind-1: the file stays on this page until it closes. It used to go after
+  // 10 s, which broke iPhone's "Download?" prompt when answered slowly, and left nothing
+  // to try again with. The page can't learn whether the browser kept the file, so the
+  // finished screen says where it lands and offers Save again.
   const blobUrl = URL.createObjectURL(blob);
-  const a       = document.createElement('a');
-  a.href = blobUrl; a.download = fileName;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  addEventListener('pagehide', () => URL.revokeObjectURL(blobUrl), { once: true });
+  const save = () => {
+    const a = document.createElement('a');
+    a.href = blobUrl; a.download = fileName;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  };
+  save();
 
-  _finish(willSelfDestruct, domRefs, program.verdict());
+  _finish(willSelfDestruct, domRefs, program.verdict(), save);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -165,10 +174,20 @@ export async function _startDownload(uuid, meta, fileName, willSelfDestruct, dom
 // No date seal (item 10, R-9), so the Notes card is always tried.
 // program: 'file' | 'folder' | null from download-program.js (Share-MIME-1) — one calm line, never a block.
 // ─────────────────────────────────────────────────────────────────────────────
-function _finish(willSelfDestruct, domRefs, program) {
+// saveAgain (blob path only): hands the file over again; the stream path wrote where the
+// recipient chose, so it says nothing more.
+function _finish(willSelfDestruct, domRefs, program, saveAgain = null) {
   if (program && PROGRAM_NOTE[program]) {                      // before the sheet shows: it joins the arrival
     $('rx-done-program').textContent = PROGRAM_NOTE[program];
     $('rx-done-program').hidden = false;
+  }
+  if (saveAgain) {
+    const folder = $('rx-done-name-label').textContent === 'Folder';
+    $('rx-done-where').textContent = whereItLands(navigator.userAgent,
+      { touch: navigator.maxTouchPoints > 1, folder });
+    $('rx-done-again-note').textContent = SAVE_AGAIN_NOTE;
+    $('rx-done-again').addEventListener('click', saveAgain);
+    $('rx-done-where-wrap').hidden = false;
   }
   if (willSelfDestruct) $('rx-done-deleted').hidden = false;
   _showSheet('rx-done');

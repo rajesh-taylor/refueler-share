@@ -609,6 +609,9 @@ const CE_CODES = {
   part_count:       { kind: 'real', label: 'Link and stored file disagree', means: 'The link’s size doesn’t match the stored part count.', worry: 'Any — a mangled link or a bug.' },
   fsaa_picker_error:{ kind: 'real', label: 'Save picker failed', means: 'Chrome’s save dialog failed; the download fell back to memory.', worry: 'Repeats.' },
   receiver_setup:   { kind: 'real', label: 'Receiver page failed to set up', means: 'The download page couldn’t start.', worry: 'Any.' },
+  // Share-Save-Blind-1 (10 Dec 2026)
+  link_incomplete:  { kind: 'expected', label: 'Link opened without its key', means: 'A Share link arrived with nothing after the #. Most often a work mail scanner checking the link as it lands; sometimes a link cut short when pasted. The page shows “Link incomplete”.', worry: 'A recipient says the link wouldn’t open.' },
+  in_app_browser:   { kind: 'expected', label: 'Link opened in an app’s own browser', means: 'Mail or social app browser (message: ios / android). The card asked them to copy the link into Safari or Chrome, as those browsers may not save files.', worry: 'Never by itself; read with a recipient’s report.' },
 };
 function ceCode(ctx) {
   const c = String(ctx || '');
