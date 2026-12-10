@@ -71,16 +71,22 @@ export function makeRateMeter(windowMs = 10_000, settleMs = 5_000, holdMs = 2_00
   };
 }
 
-// "362 MB of 404 MB" · "1.2 GB of 3.8 GB" — both in the total's unit, whole MB, so
-// the words under the bar change calmly (Share-Progress-1).
+// "360 MB of 404 MB" · "1.2 GB of 3.8 GB" — both in the total's unit. The amount
+// moved goes in round steps so each new figure is a clear step up (Share-Progress-2,
+// Rajesh 10 Dec): 0.1 GB from 1 GB, 10 MB from 100 MB, else whole MB (KB). Rounded
+// down, never past what has really moved; the last step shows the total itself.
 export function progressBytesText(done, total) {
   const [a, b] = _progressBytes(done, total);
   return `${a} of ${b}`;
 }
 function _progressBytes(done, total) {
-  const [unit, div, dp] = total >= 1024 ** 3 ? ['GB', 1024 ** 3, 1] : total >= 1024 ** 2 ? ['MB', 1024 ** 2, 0] : ['KB', 1024, 0];
-  const f = b => (Math.min(Math.max(b, 0), total) / div).toFixed(dp);
-  return [`${f(done)} ${unit}`, `${f(total)} ${unit}`];
+  const [unit, div, dp, step] = total >= 1024 ** 3 ? ['GB', 1024 ** 3, 1, 0.1]
+    : total >= 1024 ** 2 ? ['MB', 1024 ** 2, 0, total >= 100 * 1024 ** 2 ? 10 : 1]
+    : ['KB', 1024, 0, 1];
+  const all = (total / div).toFixed(dp);
+  const d = Math.min(Math.max(done, 0), total) / div;
+  const shown = done >= total ? all : (Math.floor(d / step + 1e-9) * step).toFixed(dp);
+  return [`${shown} ${unit}`, `${all} ${unit}`];
 }
 
 // Sets an element's words with a soft fade (share.css .rx-fade), only when they change.
@@ -96,7 +102,38 @@ function _fadeTo(el, text) {
   el.classList.add('rx-fade');
 }
 
-// "362 MB of 404 MB · about 40 s left" where only what changed fades: the amount
+// The two changing figures under the bar fade out, change, and fade back in, slowly
+// (Share-Progress-2: .rx-fig-out / .rx-fig-in in share.css, 0.5 s out + 0.9 s in).
+// A figure that changes again mid-fade takes the newest words; reduced motion swaps at once.
+const FIG_OUT_MS = 500;
+const _figNext = new WeakMap(), _figSwap = new WeakMap();
+const _figShown = (el) => (_figNext.has(el) ? _figNext.get(el) : el.textContent);
+function _reducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function _fadeFigure(el, text) {
+  if (_figShown(el) === text) return;
+  if (!el.textContent || _reducedMotion()) {   // nothing to fade out of: just arrive
+    clearTimeout(_figSwap.get(el)); _figSwap.delete(el); _figNext.delete(el);
+    el.classList.remove('rx-fig-out', 'rx-fig-in');
+    el.textContent = text;
+    if (text && !_reducedMotion()) { void el.offsetWidth; el.classList.add('rx-fig-in'); }
+    return;
+  }
+  _figNext.set(el, text);
+  if (_figSwap.has(el)) return;   // already fading out: the newest words go in
+  el.classList.remove('rx-fig-in');
+  el.classList.add('rx-fig-out');
+  _figSwap.set(el, setTimeout(() => {
+    _figSwap.delete(el);
+    el.textContent = _figNext.get(el); _figNext.delete(el);
+    el.classList.remove('rx-fig-out');
+    void el.offsetWidth;
+    el.classList.add('rx-fig-in');
+  }, FIG_OUT_MS));
+}
+
+// "360 MB of 404 MB · about 40 s left" where only what changed fades: the amount
 // sent, and the time left. " of 404 MB" stays still (Rajesh, 7 Oct).
 export function setProgressWords(el, done, total, left) {
   if (!el) return;
@@ -108,10 +145,9 @@ export function setProgressWords(el, done, total, left) {
   }
   const [doneEl, ofText, leftEl] = el.childNodes;
   const [a, b] = _progressBytes(done, total);
-  if (doneEl.textContent !== a) _fadeTo(doneEl, a);
+  _fadeFigure(doneEl, a);
   ofText.textContent = ` of ${b}`;
-  const l = left ? ` · ${left}` : '';
-  if (leftEl.textContent !== l) _fadeTo(leftEl, l);
+  _fadeFigure(leftEl, left ? ` · ${left}` : '');
 }
 
 // The bar, the % and the words under it, calm (Share-Progress-1, Rajesh 7 Oct).
@@ -121,7 +157,8 @@ export function setProgressWords(el, done, total, left) {
 // part starting again) shows at once. render(shownBytes, words) runs every tickMs;
 // `words` is true at most every textMs (the byte figure), with the time left
 // changing at most every leftMs. set() starts it, stop() ends it.
-export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 2000, leftMs = 5000 } = {}) {
+// Share-Progress-2 (Rajesh, 10 Dec, "unhurried"): figure every 5 s (was 2), time left every 10 s (was 5).
+export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 5000, leftMs = 10000 } = {}) {
   const meter = makeRateMeter(10_000, 5_000, leftMs);
   let actual = 0, shown = 0, last = 0, textAt = -Infinity, timer = null;
   const tick = () => {

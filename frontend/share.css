@@ -640,7 +640,12 @@ a.stage-chip:hover, a.stage-chip:focus-visible { color: var(--fg); }
    setCalmText), with the arrival's easing — calm, not ticking. */
 .rx-fade { animation: rx-fade .45s cubic-bezier(.2,.7,.2,1); }
 @keyframes rx-fade { from { opacity: .25; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .rx-fade { animation: none; } }
+/* Share-Progress-2 (10 Dec): the two figures under a progress bar (amount moved, time left)
+   fade out, change, and fade back in, unhurried — progress.js _fadeFigure. */
+.rx-fig-out { opacity: 0; transition: opacity .5s ease-in; }
+.rx-fig-in { animation: rx-fig-in .9s cubic-bezier(.2,.7,.2,1); }
+@keyframes rx-fig-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rx-fade, .rx-fig-in { animation: none; } .rx-fig-out { opacity: 1; transition: none; } }
 
 .rx-mode :focus-visible { outline: 2px solid var(--accent, #C8A96E); outline-offset: 3px; }
 

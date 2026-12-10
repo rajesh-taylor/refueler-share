@@ -76,11 +76,19 @@ describe('makeRateMeter', () => {
 
 describe('progressBytesText', () => {
   const MiB = 1024 ** 2, GiB = 1024 ** 3;
-  it('whole MB under 1 GB, one decimal GB above, both in the total\'s unit', () => {
-    expect(progressBytesText(362.4 * MiB, 404.4 * MiB)).toBe('362 MB of 404 MB');
+  it('round steps in the total\'s unit: 0.1 GB, 10 MB from 100 MB, else whole MB', () => {
+    expect(progressBytesText(362.4 * MiB, 404.4 * MiB)).toBe('360 MB of 404 MB');
     expect(progressBytesText(0, 404.4 * MiB)).toBe('0 MB of 404 MB');
     expect(progressBytesText(1.24 * GiB, 3.8 * GiB)).toBe('1.2 GB of 3.8 GB');
     expect(progressBytesText(5 * GiB, 3.8 * GiB)).toBe('3.8 GB of 3.8 GB');
     expect(progressBytesText(300 * 1024, 900 * 1024)).toBe('300 KB of 900 KB');
+    expect(progressBytesText(37.6 * MiB, 80 * MiB)).toBe('37 MB of 80 MB');     // under 100 MB: whole MB
+  });
+  it('never shows more than has moved; the end shows the total itself', () => {
+    expect(progressBytesText(1.29 * GiB, 3.8 * GiB)).toBe('1.2 GB of 3.8 GB');  // not 1.3
+    expect(progressBytesText(399.9 * MiB, 404.4 * MiB)).toBe('390 MB of 404 MB');
+    expect(progressBytesText(404.4 * MiB, 404.4 * MiB)).toBe('404 MB of 404 MB');
+    expect(progressBytesText(3.8 * GiB, 3.8 * GiB)).toBe('3.8 GB of 3.8 GB');
+    expect(progressBytesText(0.3 * GiB, 3.8 * GiB)).toBe('0.3 GB of 3.8 GB');   // float edge: 0.3 / 0.1
   });
 });
