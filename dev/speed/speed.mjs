@@ -27,8 +27,8 @@
 // All speed data is private (plan D4): results go to ../refueler-share-private/speed/runs/ (or
 // speed/competitors/ for --targets); the script refuses to write anywhere inside this public repo.
 // The 12 older results in dev/speed/results/ stay as they are.
-// After a run it flags a > 20 % rise in "ready" or "bytes" against the previous comparable run
-// (same page, engine, label, place). Limits: WebKit on a Mac is not Safari on an iPhone, and
+// After a run it flags a > 20 % rise in "ready" or "bytes" against the median of the last
+// four earlier weeks with a run (same page, engine, label, place), as Navy Office → Speed does. Limits: WebKit on a Mac is not Safari on an iPhone, and
 // throttling is simulated — keep the real-device checks at each gate.
 
 import { chromium, webkit, firefox } from '@playwright/test';
@@ -243,7 +243,7 @@ console.log(`saved ${file}`);
 
 if (ROUTINE) {
   const f = flags(readRuns(OUT).flatMap(rowsFromRun)).filter((x) => x.row.when === when);
-  if (f.length) for (const x of f) console.log(`⚑ ${x.row.engine} ${x.row.page}: ${x.metric} ${pct(x.rise)} vs ${x.prev.when.slice(0, 10)} (release ${x.prev.release}) — worth a look`);
-  else console.log('no rise over 20 % against the previous comparable run');
+  if (f.length) for (const x of f) console.log(`⚑ ${x.row.engine} ${x.row.page}: ${x.metric} ${pct(x.rise)} vs the usual ${Math.round(x.usual)} (median of ${x.weeks} earlier ${x.weeks === 1 ? 'week' : 'weeks'}) — worth a look`);
+  else console.log('no rise over 20 % against the last four weeks');
   if (!KIND) console.log('then: node dev/speed/speed.mjs --summarise');
 }

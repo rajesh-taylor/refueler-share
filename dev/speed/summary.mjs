@@ -17,7 +17,8 @@ export const CACHE_AB_DIR = resolve(PRIVATE, 'speed/cache-ab');
 export const TARGETS_LIST = resolve(COMPETITORS_DIR, 'list.json');
 export const SHARE = 'https://share.refueler.io';
 export const PLACE = /^[A-Z][0-9]{1,2}$/;
-export const RISE = 0.2;   // flag a > 20 % rise in ready or bytes against the previous comparable run
+export const RISE = 0.2;   // flag a > 20 % rise in ready or bytes against the usual figure (see flags)
+export const BASE_WEEKS = 4;   // usual = the median of the last four earlier weeks with a run, as Navy Office → Speed
 
 const nearestExisting = (p) => { while (!existsSync(p)) p = dirname(p); return p; };
 
@@ -72,7 +73,7 @@ export function rowsFromRun(run) {
       rows.push({
         when: run.when, release: run.release ?? null, label: run.label ?? null,
         place: PLACE.test(run.place || '') ? run.place : null, note: run.note ?? null,
-        engine, engine_version: run.versions?.engines?.[engine] ?? null, page, runs: run.runs,
+        kind: run.kind === 'weekly' ? 'weekly' : null, engine, engine_version: run.versions?.engines?.[engine] ?? null, page, runs: run.runs,
         median: Object.fromEntries(KEYS.map((k) => [k, r0(r.median[k])])),
         cond: digest(run.conditions),
       });
@@ -83,18 +84,37 @@ export function rowsFromRun(run) {
 
 export const comparable = (r) => [r.page, r.engine, r.label ?? '', r.place ?? ''].join('|');
 
-// Rows whose ready or bytes rose more than RISE against the previous row with the same key.
+// The Monday of a run's week (London date), as in navy-office/speed-view.js.
+export function weekOf(when) {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(when));
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+const middle = (xs) => {
+  const v = xs.filter((x) => typeof x === 'number').sort((a, b) => a - b), m = v.length >> 1;
+  return !v.length ? null : v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+
+// Rows whose ready or bytes rose more than RISE against their usual figure: the median of the last
+// BASE_WEEKS earlier weeks with a comparable row. A week counts once: its --weekly run, else its latest.
 export function flags(rows) {
-  const last = new Map(), out = [];
-  for (const r of [...rows].sort((a, b) => a.when.localeCompare(b.when))) {
-    const prev = last.get(comparable(r));
-    if (prev) {
-      for (const k of ['ready', 'bytes']) {
-        const a = prev.median[k], b = r.median[k];
-        if (a > 0 && b != null && (b - a) / a > RISE) out.push({ row: r, prev, metric: k, rise: (b - a) / a });
-      }
+  const groups = new Map(), out = [];
+  const sorted = [...rows].sort((a, b) => a.when.localeCompare(b.when));
+  for (const r of sorted) {
+    const k = comparable(r), w = weekOf(r.when);
+    if (!groups.has(k)) groups.set(k, new Map());
+    const weeks = groups.get(k);
+    weeks.set(w, [...(weeks.get(w) ?? []), r]);
+  }
+  for (const r of sorted) {
+    const base = [...groups.get(comparable(r))].filter(([w]) => w < weekOf(r.when)).slice(-BASE_WEEKS)
+      .map(([, rs]) => rs.filter((x) => x.kind === 'weekly').at(-1) ?? rs.at(-1));
+    for (const k of ['ready', 'bytes']) {
+      const a = middle(base.map((x) => x.median[k])), b = r.median[k];
+      if (a > 0 && b != null && (b - a) / a > RISE) out.push({ row: r, usual: a, weeks: base.length, metric: k, rise: (b - a) / a });
     }
-    last.set(comparable(r), r);
   }
   return out;
 }

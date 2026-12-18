@@ -148,14 +148,25 @@ test('summary: old runs without place or conditions still summarise', () => {
   assert.equal(r.cond, null);
 });
 
-test('flags: > 20 % rise in ready or bytes against the previous comparable run only', () => {
+test('flags: > 20 % rise in ready or bytes against the median of the last four weeks', () => {
   const rows = [
-    run('2026-10-10T10:00:00.000Z', 1000, 400000),
-    run('2026-10-11T10:00:00.000Z', 1250, 400000),                     // ready +25 % → flag
-    run('2026-10-12T10:00:00.000Z', 1400, 460000),                     // ready +12 %, bytes +15 % → none
-    run('2026-10-13T10:00:00.000Z', 9000, 460000, { place: 'C2' }),    // other place: not comparable
-    run('2026-10-14T10:00:00.000Z', 1400, 600000),                     // bytes +30 % vs 12 Oct → flag
+    run('2026-10-05T10:00:00.000Z', 5000, 400000),                     // five weeks back: out of the window
+    run('2026-10-12T10:00:00.000Z', 1000, 400000),
+    run('2026-10-19T10:00:00.000Z', 1000, 400000),
+    run('2026-10-26T10:00:00.000Z', 2000, 400000),                     // +100 % → flag; one slow week barely moves the usual after it
+    run('2026-11-02T10:00:00.000Z', 1100, 400000),
+    run('2026-11-09T09:00:00.000Z', 9000, 400000, { place: 'C2' }),    // other place: not comparable
+    run('2026-11-09T10:00:00.000Z', 1200, 500000),                     // usual 1050: +14 % → none; bytes +25 % → flag
   ].flatMap(rowsFromRun);
   const f = flags(rows);
-  assert.deepEqual(f.map((x) => [x.row.when.slice(5, 10), x.metric]), [['10-11', 'ready'], ['10-14', 'bytes']]);
+  assert.deepEqual(f.map((x) => [x.row.when.slice(5, 10), x.metric, x.usual, x.weeks]), [['10-26', 'ready', 1000, 3], ['11-09', 'bytes', 400000, 4]]);
+});
+
+test('flags: a week counts once, its --weekly run first; runs in the same week are not compared', () => {
+  const rows = [
+    run('2026-10-12T10:00:00.000Z', 1000, 400000, { kind: 'weekly' }),
+    run('2026-10-14T10:00:00.000Z', 3000, 400000),                     // same week: no base, no flag, not the week's figure
+    run('2026-10-19T10:00:00.000Z', 1300, 400000),                     // +30 % on the weekly run → flag
+  ].flatMap(rowsFromRun);
+  assert.deepEqual(flags(rows).map((x) => [x.row.when.slice(5, 10), x.usual]), [['10-19', 1000]]);
 });
