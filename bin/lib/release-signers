@@ -1,0 +1,5 @@
+# Who may sign an app-* release tag (Signed-Commits-2, 19 Dec 2026). Public keys only, in
+# ssh-keygen's allowed-signers format. Both live on hardware keys that need a touch to sign.
+# Read by bin/lib/release-tag.mjs (bin/ship-app.sh and .github/workflows/release-tag-check.yml).
+refueler-key-a namespaces="git" sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIOGSKgJiUsCv6Kcf1rRuh8TBXKaQfJKn9SLSCz7pAX9GAAAAFHNzaDpyZWZ1ZWxlci1zaWduaW5n
+refueler-key-b namespaces="git" sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIIs0IpY8fkavp2tn+webQCTlT1eC/vbnKfLQNKlXR0FrAAAAFHNzaDpyZWZ1ZWxlci1zaWduaW5n

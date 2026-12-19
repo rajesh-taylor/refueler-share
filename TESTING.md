@@ -393,6 +393,7 @@ refueler-share/
       app-check.yml                   ← bin/ship-app.sh --ci + release-file tests
       browser.yml                     ← browser tests (§2a)
       release-rebuild.yml             ← rebuilds each published release from its tag
+      release-tag-check.yml           ← app-* tags signed by key A or B, for the release's own files
       watchdog.yml                    ← live bytes against the release, every six hours
       heartbeat.yml                   ← GET /health hourly
       scorecard.yml

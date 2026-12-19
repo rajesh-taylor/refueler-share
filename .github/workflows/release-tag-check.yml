@@ -1,0 +1,46 @@
+# Signed-Commits-2 · 19 Dec 2026. Is every app-* release tag signed by one of the two keys in
+# bin/lib/release-signers, on the commit it is named after (and that commit on main), and does its
+# signed message carry the hash of the release's own SHA256SUMS? bin/lib/release-tag.mjs.
+# Runs when a tag is pushed, when a release is published, and every six hours over all of them:
+# a tag runs the workflow file of the commit it points at, so a bad tag could bring its own copy.
+# The scheduled run always uses main's. The checker and the key list always come from main.
+# The 21 tags from before signing are listed in bin/lib/unsigned-release-tags.txt, by commit.
+# Red = the run fails and GitHub emails Rajesh.
+name: Release tags signed
+
+on:
+  push:
+    tags: ['app-*']
+  release:
+    types: [published]
+  schedule:
+    - cron: '47 */6 * * *'   # off the hour, and apart from watchdog.yml (:17)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      RELEASE: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Checkout main, with every tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node (.nvmrc)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check the tags
+        run: |
+          git fetch --quiet --force origin '+refs/tags/*:refs/tags/*'
+          node bin/lib/release-tag.mjs check --repo . ${RELEASE:+--release "$RELEASE"}

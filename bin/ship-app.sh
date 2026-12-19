@@ -3,8 +3,9 @@
 # X5-1 · 14 Oct 2026 · docs/X5-plan-v1.md §2.8. Stops at the first failure; ends "✓ SHIPPED (app)".
 # Share-Release-1a · 17 Oct 2026: two builds per ship, --rebuild, a GitHub release per ship.
 #
-#   bin/ship-app.sh            preflight → build ×2 → check + release files → draft release →
-#                              deploy (Pages, direct upload) → prove live → publish the release
+#   bin/ship-app.sh            preflight → build ×2 → check + release files → sign the tag (touch the
+#                              key) → draft release → deploy (Pages, direct upload) → prove live →
+#                              push the tag → publish the release
 #   bin/ship-app.sh --check    build + check only, no git preflight, no deploy (safe anywhere)
 #   bin/ship-app.sh --ci       --check without Satoshi (GitHub CI: the font is never committed;
 #                              an empty stand-in fills its slot, and nothing is deployed)
@@ -32,6 +33,9 @@
 # The GitHub release app-<sha> carries manifest.json (= release.json), release-extra.json and
 # SHA256SUMS (every served file); they're written to build/release/. Order: draft before deploy,
 # publish only after prove, so a published release never names a commit that isn't live.
+# Signed-Commits-2 (19 Dec 2026): the app-<sha> tag is signed on this Mac by a hardware key, with
+# the hash of SHA256SUMS in its message (bin/lib/release-tag.mjs). Signed before the deploy, so no
+# touch means no deploy; pushed after the prove, because a tag on GitHub can never be taken back.
 # Since X5-2 (15 Oct 2026) this is the only way Share's frontend reaches the public: the
 # refueler.io/share/ mirror is retired. The asset list lives in bin/lib/app-assets.sh.
 #
@@ -487,6 +491,11 @@ check_protections() {
     || die "release immutability is off (GitHub → Settings → General → Releases)"
 }
 
+release_tag() { # release_tag plan|ensure|push [args] — bin/lib/release-tag.mjs for this release
+  local cmd="$1"; shift
+  node "$ROOT/bin/lib/release-tag.mjs" "$cmd" --repo "$ROOT" --tag "$TAG" --commit "$FULL" "$@"
+}
+
 remote_tag_commit() { # commit the remote tag points at (peeled), or empty
   git -C "$ROOT" ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" 2>/dev/null | awk '{print $1}' | tail -1
 }
@@ -501,6 +510,7 @@ Release $tag of https://share.refueler.io.
 
 - Commit: [$full](https://github.com/$REPO/commit/$full)
 - Previous release: $prev_line
+- Tag: signed by a hardware key listed in [bin/lib/release-signers](https://github.com/$REPO/blob/main/bin/lib/release-signers); its message carries the SHA-256 of \`SHA256SUMS\`
 - Files: \`SHA256SUMS\` lists the SHA-256 of every file this deploy serves; \`manifest.json\` holds the same hashes in WEBCAT's manifest format (unsigned) and is also served at /release.json; \`release-extra.json\` holds the commit, the previous release and the build pins.
 - How to check these files against https://share.refueler.io yourself: https://share.refueler.io/verify/
 - Rebuild from source on GitHub's machines: [runs for this tag](https://github.com/$REPO/actions/workflows/release-rebuild.yml?query=branch%3A$tag)
@@ -556,7 +566,7 @@ case "$MODE" in
     ;;
 
   ship)
-    step "1/9 preflight"
+    step "1/10 preflight"
     [ "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" = "main" ] || die "not on main"
     [ -z "$(git -C "$ROOT" status --porcelain)" ] || die "working tree not clean — commit first (the release is named after HEAD)"
     git -C "$ROOT" fetch --quiet origin main || die "could not fetch origin"
@@ -581,27 +591,38 @@ case "$MODE" in
         [ "$(remote_tag_commit "$TAG")" = "$FULL" ] || die "release $TAG is published but its tag isn't on $FULL — investigate before shipping"
         gh release download "$TAG" --pattern SHA256SUMS --pattern release-extra.json --dir "$T/published" >/dev/null \
           || die "could not download $TAG's SHA256SUMS + release-extra.json"
+        release_tag ensure --sums "$T/published/SHA256SUMS" >/dev/null \
+          || die "release $TAG is published, but its tag isn't signed by key A or B for its SHA256SUMS — investigate before shipping"
         STATE="reship"
       fi
     fi
     if [ "$STATE" = "new" ]; then
-      [ -z "$(remote_tag_commit "$TAG")" ] || die "tag $TAG exists on GitHub with no release — investigate before shipping"
-      PREV="$(live_release || true)"
+      # A tag from an earlier, failed ship of this commit. On GitHub it must be exactly right. Its
+      # message also says which release was live before: once this one has gone live, the site can't.
+      TAG_PLAN="$(release_tag plan)" || die "tag $TAG is on GitHub with no release, and can't be used — investigate before shipping"
+      case "$TAG_PLAN" in
+        none) PREV="$(live_release || true)" ;;
+        *)    PREV="${TAG_PLAN#* }"; [ "$PREV" != "none" ] || PREV=""
+              echo "  · a signed $TAG from an earlier failed ship (${TAG_PLAN%% *}): reusing it" ;;
+      esac
     else
       # Same deploy as the first time: its kept previous release comes from the release itself.
       PREV="$(node -p "require('$T/published/release-extra.json').previous_release || ''")"
     fi
     echo "  ✓ main, clean, pushed · gh signed in · ship token in Keychain · app-* tags protected · releases immutable"
     echo "  ✓ release $SHA · live now: $(live_release || true) · keeping: ${PREV:-none}${STATE:+ · $STATE}"
-    step "2/9"; build "$SHA" "$PREV"
-    step "3/9"; check "$SHA"
+    step "2/10"; build "$SHA" "$PREV"
+    step "3/10"; check "$SHA"
     release_files "$FULL" "$PREV"
     if [ "$STATE" = "reship" ]; then
       cmp -s "$RELEASE_OUT/SHA256SUMS" "$T/published/SHA256SUMS" \
         || die "re-ship of $TAG builds different files from its published release (diff build/release/SHA256SUMS against the release's) — nothing deployed"
-      step "4/9 release $TAG already published; this build matches its SHA256SUMS"
+      step "4/10 release $TAG already published; this build matches its SHA256SUMS"
     else
-      step "4/9 draft release $TAG (private until the deploy is proven)"
+      step "4/10 sign the tag $TAG (it stays on this Mac until the site is proven)"
+      release_tag ensure --sums "$RELEASE_OUT/SHA256SUMS" --prev "$PREV" || die "$TAG could not be signed, or the tag already on GitHub is for other files — nothing deployed"
+      # --target, although the tag exists here: it isn't on GitHub yet, and a draft makes no tag.
+      step "5/10 draft release $TAG (private until the deploy is proven)"
       release_notes "$TAG" "$FULL" "$PREV" > "$T/notes.md"
       gh release create "$TAG" --draft --target "$FULL" --title "$TAG" --notes-file "$T/notes.md" \
         "$RELEASE_OUT/manifest.json" "$RELEASE_OUT/release-extra.json" "$RELEASE_OUT/SHA256SUMS" >/dev/null \
@@ -610,25 +631,27 @@ case "$MODE" in
       echo "  ✓ draft $TAG with manifest.json, release-extra.json, SHA256SUMS"
     fi
     # Turnstile-Gate-1: the gate first. The new app needs it; the old app never touches it.
-    step "5/9 deploy the gate (Cloudflare Pages, direct upload, project $GATE_PROJECT)"
+    step "6/10 deploy the gate (Cloudflare Pages, direct upload, project $GATE_PROJECT)"
     ( cd "$GATE_DIST" && "$ROOT/bin/cf-token.sh" ship "$ROOT/worker/node_modules/.bin/wrangler" pages deploy "$GATE_DIST" --project-name "$GATE_PROJECT" --branch main \
         --commit-hash "$FULL" --commit-message "release $SHA (gate)" --commit-dirty=false ) \
       || die "wrangler pages deploy (gate) failed$([ "$STATE" = new ] && echo " (the $TAG draft stays private; the next ship replaces it)")"
-    step "6/9"; prove_gate || die "prove FAILED — the gate is deployed but gate.share.refueler.io is not serving dist-gate/ exactly; the app was NOT deployed (the $TAG release is not published)"
-    step "7/9 deploy the app (Cloudflare Pages, direct upload, project $PROJECT)"
+    step "7/10"; prove_gate || die "prove FAILED — the gate is deployed but gate.share.refueler.io is not serving dist-gate/ exactly; the app was NOT deployed (the $TAG release is not published)"
+    step "8/10 deploy the app (Cloudflare Pages, direct upload, project $PROJECT)"
     # Run from a directory with no wrangler.toml (the Worker's would be read and ignored, with a warning).
     ( cd "$DIST" && "$ROOT/bin/cf-token.sh" ship "$ROOT/worker/node_modules/.bin/wrangler" pages deploy "$DIST" --project-name "$PROJECT" --branch main \
         --commit-hash "$FULL" --commit-message "release $SHA" --commit-dirty=false ) \
       || die "wrangler pages deploy failed$([ "$STATE" = new ] && echo " (the $TAG draft stays private; the next ship replaces it)")"
-    step "8/9"; prove || die "prove FAILED — deployed, but share.refueler.io is not serving dist/ exactly (the $TAG release is not published)"
+    step "9/10"; prove || die "prove FAILED — deployed, but share.refueler.io is not serving dist/ exactly (the $TAG release is not published)"
     if [ "$STATE" = "reship" ]; then
       echo ""
       echo "✓ SHIPPED (app) — $APP_HOST release $TAG (re-ship; already published)"
     else
-      step "9/9 publish $TAG as the latest release"
-      gh release edit "$TAG" --draft=false --latest >/dev/null \
-        || die "LIVE but NOT PUBLISHED: run  gh release edit $TAG --draft=false --latest  (from $ROOT)"
-      [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "false" ] || die "LIVE but $TAG still a draft: gh release edit $TAG --draft=false --latest"
+      step "10/10 push the signed tag, publish $TAG as the latest release"
+      release_tag push --sums "$RELEASE_OUT/SHA256SUMS" || die "LIVE but NOT PUBLISHED: the tag isn't on GitHub. Run  bin/ship-app.sh  again: it reuses the tag"
+      # --verify-tag: publish only onto the tag just pushed; GitHub must never make one itself.
+      gh release edit "$TAG" --draft=false --latest --verify-tag >/dev/null \
+        || die "LIVE but NOT PUBLISHED: run  gh release edit $TAG --draft=false --latest --verify-tag  (from $ROOT)"
+      [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "false" ] || die "LIVE but $TAG still a draft: gh release edit $TAG --draft=false --latest --verify-tag"
       [ "$(remote_tag_commit "$TAG")" = "$FULL" ] || die "$TAG published but its tag doesn't point at $FULL — investigate"
       echo "  ✓ https://github.com/$REPO/releases/tag/$TAG"
       echo ""

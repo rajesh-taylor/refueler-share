@@ -1,5 +1,5 @@
 # CLAUDE.md — refueler-share
-> **Version:** 2.30 | **Initialised:** CC-64 · 8 July 2026 | **Updated:** Ops-Hardening-Ease-1 · 31 Oct 2026
+> **Version:** 2.31 | **Initialised:** CC-64 · 8 July 2026 | **Updated:** Signed-Commits-2 · 19 Dec 2026
 > Load alongside `../refueler-share-private/strategy/share-sessions.md` (and `Share-Master-Context.md` beside it) at the start of every session on this repo.
 > For platform-wide context (brand, Supabase, Numo), load the main `claude.md` + `Refueler_MasterContext_CC64.md`.
 
@@ -114,7 +114,7 @@ Applies to ANY change under `frontend/` (incl. `frontend/app/`, `frontend/blake3
 `src/_includes/`, `eleventy.app.js` or `bin/lib/app-csp.txt`.
 
 1. Commit and push (`git commit -m "…" && git push`), then ship with ONE command — build → check →
-   draft release → deploy → prove → publish: `/Users/rajeshtaylor/Documents/refueler-share/bin/ship-app.sh`
+   **touch the key** (signs the tag) → draft release → deploy → prove → push the tag → publish: `/Users/rajeshtaylor/Documents/refueler-share/bin/ship-app.sh`
    It must end `✓ SHIPPED (app) — release app-<sha> published`. Anything else = not shipped,
    whatever GitHub or wrangler says. It builds twice (working tree + `git archive HEAD`) and refuses
    on any difference or untracked file. (`--check` = build + checks only, safe anywhere; `--prove` =
@@ -156,6 +156,13 @@ Applies to ANY change under `frontend/` (incl. `frontend/app/`, `frontend/blake3
   which compares every served file and the headers with the release on GitHub (never with the site's
   own `/release.json`). Red = failed run + GitHub email; re-run once (fetch failures are listed apart),
   then `--prove` from the Mac. `node bin/verify-live.mjs` works from any checkout too.
+- Signed tags (Signed-Commits-2): `app-<sha>` is signed by key A or B (`bin/lib/release-signers`) with
+  the hash of `SHA256SUMS` and the previous release in its message (`bin/lib/release-tag.mjs`). It is
+  signed before the deploy and pushed only after the prove: a tag on GitHub can't be moved or deleted.
+  A failed ship is fixed by running `ship-app.sh` again on the same commit: it reuses the tag. Never
+  `git push --tags`, never make an `app-*` tag by hand. `.github/workflows/release-tag-check.yml` checks
+  every tag and release (on push, on publish, every six hours at :47); the 21 older tags are unsigned,
+  listed in `bin/lib/unsigned-release-tags.txt`, never re-tagged and never added to.
 - Versioned assets: every release lives at `/v/<sha>/` and the previous one is kept, so a tab open
   across a ship still loads its own modules.
 - **Browser cache:** Cloudflare Cache Rule `http.host eq "share.refueler.io"` → Browser TTL = Respect
