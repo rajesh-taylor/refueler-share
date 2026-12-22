@@ -19,7 +19,8 @@
 // Failures (plan §4.5): the gate's own error:load (Cloudflare's script didn't arrive in 12 s)
 // → CHECK_BLOCKED at once, reported turnstile_load. The gate page itself not answering 15 s
 // after a press → CHECK_BLOCKED, reported gate_load. The next press removes the frame and
-// inserts a fresh one.
+// inserts a fresh one. Cloudflare's check giving no answer at all 45 s after a press (Pixel,
+// 22 Dec) → CHECK_FAILED, reported turnstile_silent; an answer that still comes is kept.
 // ─────────────────────────────────────────────────────────────────────────────
 import { openGate } from './gate-client.js';
 
@@ -30,6 +31,7 @@ export const CHECK_BLOCKED = 'The security check couldn’t load. A content bloc
 const CHECK_FAILED = 'The security check didn’t go through. Try again.';
 const CHECK_WAIT_MS  = 2000;
 const GATE_WAIT_MS   = 15000;
+const CHECK_LIMIT_MS = 45000;
 
 let gate              = null;   // the open gate (gate-client.js), or null
 let gateBroken        = false;  // the gate or Cloudflare's script didn't load: next press starts afresh
@@ -38,8 +40,10 @@ let turnstileAsking   = false;  // Cloudflare's box is showing (wants a click)
 let startWhenChecked  = null;   // queued start while the button reads "Checking…"
 let checkWaitTimer    = null;
 let gateWaitTimer     = null;
+let checkLimitTimer   = null;
 
-const wrapEl = () => document.getElementById('turnstile-wrap');
+// The panel's line and box. Quiet, not display: none: the frame inside must stay drawn (share.css).
+const _quiet = (on) => document.getElementById('turnstile-wrap')?.classList.toggle('is-quiet', on);
 
 function _dropGate() {
   gate?.remove();
@@ -59,7 +63,7 @@ function _blocked(state, domRefs, helpers, kind) {
     _cancelQueuedStart(state, domRefs);
     helpers.setDropMsg(CHECK_BLOCKED);
   }
-  wrapEl()?.classList.add('hidden');
+  _quiet(true);
 }
 
 export function renderTurnstile(state, domRefs, helpers) {
@@ -71,18 +75,21 @@ export function renderTurnstile(state, domRefs, helpers) {
     purpose: 'upload',
     on: {
       asking() {
+        gateBroken = false;                      // late, after the 45 s limit: still good
         turnstileAsking = true;
-        wrapEl()?.classList.remove('hidden');
+        _quiet(false);
         _cancelQueuedStart(state, domRefs);
         domRefs.uploadBtn.disabled = _uploadBtnDisabled(state, domRefs);
       },
       token(token) {
         clearTimeout(gateWaitTimer);
         state.turnstileToken = token;
+        gateBroken = false;                      // late, after the 45 s limit: still good
         turnstileFailed = false;
         turnstileAsking = false;
         clearTimeout(checkWaitTimer);
-        wrapEl()?.classList.add('hidden');
+        clearTimeout(checkLimitTimer);
+        _quiet(true);
         domRefs.uploadBtn.disabled = _uploadBtnDisabled(state, domRefs);
         if (startWhenChecked) {
           const go = startWhenChecked;
@@ -94,16 +101,17 @@ export function renderTurnstile(state, domRefs, helpers) {
       error(code) {
         clearTimeout(gateWaitTimer);
         if (code === 'load') { _blocked(state, domRefs, helpers, 'turnstile_load'); return; }
+        const tapFailed = turnstileAsking;       // the box was up: its tap was refused, or timed out
         state.turnstileToken = null;
         turnstileFailed = true;
         turnstileAsking = false;
-        wrapEl()?.classList.add('hidden');   // the frame is hidden: no panel without a box
+        _quiet(true);   // the frame is unseen: no panel without a box
         domRefs.uploadBtn.disabled = _uploadBtnDisabled(state, domRefs);
         if (startWhenChecked) {
           _cancelQueuedStart(state, domRefs);
           helpers.setDropMsg(CHECK_FAILED);
           _resetTurnstile();
-        }
+        } else if (tapFailed) helpers.setDropMsg(CHECK_FAILED);   // never a box that just vanishes
       },
     },
   });
@@ -125,7 +133,8 @@ export function _cancelQueuedStart(state, domRefs) {
   startWhenChecked = null;
   clearTimeout(checkWaitTimer);
   clearTimeout(gateWaitTimer);
-  if (!turnstileAsking) wrapEl()?.classList.add('hidden');
+  clearTimeout(checkLimitTimer);
+  if (!turnstileAsking) _quiet(true);
   domRefs.uploadBtn.textContent = UPLOAD_LABEL;
   domRefs.uploadBtn.disabled = _uploadBtnDisabled(state, domRefs);
 }
@@ -150,7 +159,7 @@ export function pressWhenChecked(go, state, domRefs, helpers) {
   renderTurnstile(state, domRefs, helpers);
   clearTimeout(checkWaitTimer);
   checkWaitTimer = setTimeout(() => {
-    if (startWhenChecked) wrapEl()?.classList.remove('hidden');
+    if (startWhenChecked) _quiet(false);
   }, CHECK_WAIT_MS);
   // The gate page itself never answered (blocked host, DNS filter): say so. Once it has
   // answered, Cloudflare's own errors arrive through it (error:load / error:failed).
@@ -159,6 +168,15 @@ export function pressWhenChecked(go, state, domRefs, helpers) {
   gateWaitTimer = setTimeout(() => {
     if (startWhenChecked && gate === pressed && gate && !gate.ready) _blocked(state, domRefs, helpers, 'gate_load');
   }, GATE_WAIT_MS);
+  // The gate answered, but Cloudflare's check never said yes, no or "tap": don't wait for ever.
+  clearTimeout(checkLimitTimer);
+  checkLimitTimer = setTimeout(() => {
+    if (!startWhenChecked || gate !== pressed) return;
+    helpers.reportError('turnstile_silent', 'timeout', '');
+    gateBroken = true;                       // the next press inserts a fresh frame
+    _cancelQueuedStart(state, domRefs);
+    helpers.setDropMsg(CHECK_FAILED);
+  }, CHECK_LIMIT_MS);
 }
 
 // U-11: a passed check is kept for the next file. Inserted at the first pick; restart only after a failure.

@@ -491,6 +491,49 @@ async function pick(page, url, name = 'gate.bin') {
   await expect(page.locator('#options-card')).toBeVisible();
 }
 
+// Unseen, but drawn: browsers all but stop a frame that is hidden, sizeless or off screen, and
+// Cloudflare's check runs in it (22 Dec 2026: the Pixel stayed on "Checking…").
+async function expectUnseenButDrawn(page, sel = 'iframe#cf-gate') {
+  const s = await page.locator(sel).evaluate((f) => {
+    const c = getComputedStyle(f), r = f.getBoundingClientRect();
+    return { waiting: f.classList.contains('is-waiting'), inert: f.inert, opacity: c.opacity, visibility: c.visibility, taps: c.pointerEvents,
+      size: [r.width, r.height], inside: r.left >= 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth };
+  });
+  expect(s).toEqual({ waiting: true, inert: true, opacity: '0', visibility: 'visible', taps: 'none', size: [300, 65], inside: true });
+}
+
+test('gate: the check runs from the pick, before any press, in a frame the browser still draws', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await page.addInitScript(() => addEventListener('message', (e) => { if (e.data?.op === 'token') window.__passed = true; }));
+  await pick(page, '/?ts=frames');
+  await expectUnseenButDrawn(page);
+  await expect(page.locator('#turnstile-wrap')).toBeHidden();   // no line, no box, no room
+  await page.waitForFunction(() => window.__passed, null, { timeout: 10_000 });
+  const link = await finishSend(page);
+  expect(link).toContain('?uuid=');
+  expect(problems).toEqual([]);
+});
+
+test('gate: a check that never answers → 45 s after the press the button comes back', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await page.clock.install();
+  await pick(page, '/?ts=silent');
+  await expect.poll(() => page.frames().some((f) => f.url().startsWith('http://localhost:8768/'))).toBe(true);
+  await page.locator('#upload-btn').click();
+  await expect(page.locator('#upload-btn')).toHaveText('Checking…');
+  await page.waitForTimeout(1500);        // the gate has answered: only Cloudflare is silent
+  await page.clock.runFor(38_000);
+  await expect(page.locator('#upload-btn')).toHaveText('Checking…');
+  await page.clock.runFor(8_000);
+  await expect(page.getByText('The security check didn’t go through. Try again.')).toBeVisible();
+  await expect(page.locator('#upload-btn')).toHaveText('Encrypt and upload');
+  await expect(page.locator('#upload-btn')).toBeEnabled();
+  await expect(page.locator('#turnstile-wrap')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
 test('gate: Cloudflare\'s script never loads in the app page; the frame is the gate, sandboxed', async ({ page, browserName }) => {
   const problems = [];
   await sender(page, browserName, problems);
@@ -515,7 +558,9 @@ test('gate: Cloudflare asks for a click → the box shows; a forged token from t
   await sender(page, browserName, problems);
   await pick(page, '/?ts=click');
   await expect(page.locator('#turnstile-wrap')).toBeVisible();
-  await expect(page.locator('iframe#cf-gate')).toHaveCSS('visibility', 'visible');
+  await expect(page.locator('iframe#cf-gate')).toHaveCSS('opacity', '1');
+  expect(await page.locator('iframe#cf-gate').evaluate((f) => f.inert)).toBe(false);
+  await expect(page.locator('iframe#cf-gate')).toHaveCSS('color-scheme', 'light');   // the gate page's own: no white box
   const box = await page.locator('iframe#cf-gate').boundingBox();
   expect([box.width, box.height]).toEqual([300, 65]);   // option C: Cloudflare's fixed size
   // The gate page fits its frame exactly: anything taller or wider draws scrollbars (2 Dec 2026).
@@ -544,7 +589,7 @@ test('gate: a slow check shows its line and no box, then uploads by itself', asy
   await page.locator('#upload-btn').click();
   await expect(page.locator('#turnstile-wrap')).toBeVisible();
   await expect(page.locator('#upload-btn')).toHaveText('Checking…');
-  await expect(page.locator('iframe#cf-gate')).toHaveCSS('visibility', 'hidden');
+  await expectUnseenButDrawn(page);
   const [under, pad] = await page.evaluate(() => {
     const w = document.getElementById('turnstile-wrap'), s = getComputedStyle(w);
     const gap = w.getBoundingClientRect().bottom - w.querySelector('p').getBoundingClientRect().bottom;
@@ -565,9 +610,10 @@ test('gate: the tap fails → the panel goes; the next press asks again, the tic
   await tick.click();
   await expect(page.locator('#turnstile-wrap')).toBeHidden();
   await expect(frame).toHaveClass(/is-waiting/);
+  await expect(page.getByText('The security check didn’t go through. Try again.')).toBeVisible();
   await page.locator('#upload-btn').click();
   await expect(page.locator('#turnstile-wrap')).toBeVisible();
-  await expect(frame).toHaveCSS('visibility', 'visible');
+  await expect(frame).toHaveCSS('opacity', '1');
   await tick.click();
   await expect(page.locator('#turnstile-wrap')).toBeHidden();
   const link = await finishSend(page);
@@ -594,8 +640,7 @@ test('gate: the gate page itself unreachable → the blocked line 15 s after the
   await page.locator('#upload-btn').click();
   await expect(page.locator('#upload-btn')).toHaveText('Checking…');
   // The frame stays invisible while the gate hasn't loaded: no blank error page in the box.
-  await expect(page.locator('iframe#cf-gate')).toHaveClass(/is-waiting/);
-  await expect(page.locator('iframe#cf-gate')).toHaveCSS('visibility', 'hidden');
+  await expectUnseenButDrawn(page);
   await expect(page.getByText(BLOCKED)).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('#upload-btn')).toHaveText('Encrypt and upload');
   // The next press inserts a fresh frame; with the gate back, the upload goes through.
@@ -620,7 +665,8 @@ test('gate: sign-in gets its token through the gate; the frame takes no room unt
   const frame = page.locator('#si-check iframe#cf-gate');
   await expect(frame).toHaveAttribute('src', 'http://localhost:8768/');
   await expect(page.locator('#si-send')).toBeEnabled();
-  expect((await frame.boundingBox())?.height ?? 0).toBe(0);
+  await expectUnseenButDrawn(page, '#si-check iframe#cf-gate');
+  expect((await page.locator('#si-check').boundingBox())?.height ?? 0).toBe(0);
   expect(await page.evaluate(() => typeof window.turnstile)).toBe('undefined');
   await page.locator('#si-email').fill('dev@refueler.io');
   await page.locator('#si-send').click();
@@ -635,7 +681,7 @@ test('gate: sign-in asked for a tap → the box shows; after the tick it goes', 
   await page.goto('/signin/?ts=click');
   const frame = page.locator('#si-check iframe#cf-gate');
   await expect(page.locator('#si-check')).toHaveClass(/is-asking/);
-  await expect(frame).toHaveCSS('visibility', 'visible');
+  await expect(frame).toHaveCSS('opacity', '1');
   const box = await frame.boundingBox();
   expect([box.width, box.height]).toEqual([300, 65]);
   await expect(page.locator('#si-send')).toBeDisabled();

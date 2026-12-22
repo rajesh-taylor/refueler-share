@@ -1,5 +1,5 @@
 /* src/gate/gate.css — the gate page (Turnstile-Gate-1, plan §3). Transparent: the app's page,
-   grain included, shows through. No color-scheme: the app's frame sets normal (plan §11). */
+   grain included, shows through. No color-scheme, so light: the app's frame says light too. */
 html, body { margin: 0; padding: 0; background: transparent; }
 /* line-height 0: Cloudflare's box sits on a text line, so normal line spacing made the page 69 px
    tall in a 65 px frame, and browsers with always-visible scrollbars drew both (2 Dec 2026). */

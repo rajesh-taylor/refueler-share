@@ -74,10 +74,12 @@ export function openGate({ container, purpose, on = {} }) {
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('loading', 'eager');
   frame.setAttribute('sandbox', SANDBOX);
-  // Hidden, taking no room, except while Cloudflare asks for a click. While the check runs by
+  // Unseen, taking no room, except while Cloudflare asks for a click. While the check runs by
   // itself there is nothing to see: Vanadium painted the empty frame as a white box (18 Dec),
   // and a blocked gate would paint the browser's blank error page (Safari, 6 Nov).
-  const showFrame = (on) => frame.classList.toggle('is-waiting', !on);
+  // See-through, not hidden: browsers all but stop a hidden frame from another site, and the
+  // check runs in it (22 Dec, share.css .is-waiting). inert: no Tab stop, nothing read aloud.
+  const showFrame = (on) => { frame.classList.toggle('is-waiting', !on); frame.inert = !on; };
   showFrame(false);
 
   let id = null;

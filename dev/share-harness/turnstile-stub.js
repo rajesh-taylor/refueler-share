@@ -1,5 +1,6 @@
 // Harness stand-in for Cloudflare Turnstile. ?ts=click makes it ask for a click; ?ts=slow passes
-// after 4 s; ?ts=fail fails the first check (error-callback) and passes after reset();
+// after 4 s; ?ts=frames passes after 60 animation frames, so never if the browser has stopped
+// drawing the gate (22 Dec 2026); ?ts=silent never answers; ?ts=fail fails the first check (error-callback) and passes after reset();
 // ?ts=clickfail asks for a click, fails it once, then as ?ts=click (Share-Snags-4);
 // ?ts=blocked never defines window.turnstile, like a blocked script (Share-Copy-2).
 // The box sits on a text line, as Cloudflare's does, so the gate's fit is tested (2 Dec 2026).
@@ -25,6 +26,11 @@
     } else if (mode === 'fail' && !failed) {
       failed = true;
       setTimeout(() => o['error-callback'] && o['error-callback']('stub-error'), 2500);
+    } else if (mode === 'silent') {
+      return;
+    } else if (mode === 'frames') {
+      let left = 60;
+      requestAnimationFrame(function tick() { if (--left) requestAnimationFrame(tick); else pass(); });
     } else {
       if (o.appearance !== 'interaction-only') { box.textContent = 'Verifying… (stub)'; el.appendChild(box); }
       setTimeout(pass, mode === 'slow' ? 4000 : 600);

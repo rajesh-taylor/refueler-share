@@ -338,18 +338,25 @@ html.up-dragging body::after {
 /* Full width (Cloudflare fixes the height at 65 px); theme follows Carbon/Paper (Share-Upload-4). */
 .up-check { margin-top: 24px; }
 .up-check .rx-fine { margin: 0; }
-.up-check .cf-gate { margin-top: 10px; }
+.up-check .cf-gate:not(.is-waiting) { margin-top: 10px; }
 /* Option C (Rajesh, 6 Nov): Cloudflare's fixed-size box seated in a panel in our surface and  */
 /* hairline, like the options card, instead of a full-width grey bar.                          */
 #turnstile-wrap { background: var(--surface); border: 1px solid var(--rx-rule-strong); border-radius: 10px; padding: 18px 20px; }
 @media (max-width: 420px) { #turnstile-wrap { padding: 16px 12px; } }
-/* Turnstile-Gate-1: the check runs in the gate page, framed here. color-scheme: normal on the  */
-/* frame itself: in Carbon the page is dark, the gate declares none, and a scheme mismatch makes */
-/* browsers paint the frame opaque white (spike, plan §11). Transparent, so the page's grain     */
-/* shows through; the gate draws no grain of its own.                                            */
-.cf-gate { display: block; width: 300px; max-width: 100%; height: 65px; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: normal; }
-/* Hidden and taking no room unless Cloudflare asks for a click (gate-client.js). */
-.cf-gate.is-waiting { visibility: hidden; height: 0; margin: 0; }
+/* Turnstile-Gate-1: the check runs in the gate page, framed here. color-scheme: light, because  */
+/* the gate page declares none and so is light; any mismatch makes browsers paint the frame       */
+/* opaque white. It was "normal", which takes the page's own <meta color-scheme="dark light">:    */
+/* dark on a phone set to dark, so a white box (found 22 Dec 2026). Transparent, so the page's    */
+/* grain shows through; the gate draws no grain of its own.                                       */
+.cf-gate { display: block; width: 300px; max-width: 100%; height: 65px; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; }
+/* Unseen and taking no room unless Cloudflare asks for a click (gate-client.js). See-through and   */
+/* pinned inside the window, never visibility: hidden, display: none, zero-sized or off screen:     */
+/* Chrome and Firefox all but stop a frame from another site that they don't draw, and the check     */
+/* runs in it (measured 22 Dec 2026: 1 animation frame in 4 s, against 480).                         */
+.cf-gate.is-waiting { position: fixed; left: 0; bottom: 0; margin: 0; opacity: 0; pointer-events: none; }
+/* The panel's quiet state: no line, no box, no room, but still drawn, for the same reason. */
+#turnstile-wrap.is-quiet { margin: 0; padding: 0; border: 0; background: none; }
+#turnstile-wrap.is-quiet .rx-fine { display: none; }
 
 .rx-btn.up-ghost { background: none; color: var(--fg); border: 1px solid var(--rx-rule-strong); }
 .up-btnrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }

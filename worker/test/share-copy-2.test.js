@@ -141,4 +141,39 @@ describe('security check that never loads (upload-turnstile.js, through the gate
     expect(frames).toHaveLength(2);
     expect(listeners).toHaveLength(1);
   });
+
+  // 22 Dec 2026, Pixel: the gate answered, Cloudflare's check never did, and "Checking…" stayed for good.
+  it('45 s after a press with a silent check: turnstile_silent, the button back; a late token is kept', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();   // a page with no gate yet
+    const { pressWhenChecked: press } = await import('../../frontend/upload-turnstile.js');
+    const { frames, listeners } = fakePage();
+    const domRefs = {
+      uploadBtn: { textContent: UPLOAD_LABEL, disabled: false },
+      passphraseToggle: { checked: false }, passphraseInput: { value: '' },
+    };
+    const state = { selectedFile: {}, turnstileToken: null };
+    const msgs = [], reports = [], posted = [];
+    const helpers = { setDropMsg: (m) => msgs.push(m), reportError: (...a) => reports.push(a) };
+    const go = vi.fn();
+    const fromGate = (data) => listeners[0]({ origin: 'https://gate.share.refueler.io', source: frames.at(-1).contentWindow, data: { t: 'refueler-gate', v: 1, ...data } });
+
+    press(go, state, domRefs, helpers);
+    frames[0].contentWindow.postMessage = (m) => posted.push(m);
+    fromGate({ op: 'ready', id: null });
+    vi.advanceTimersByTime(44_900);
+    expect(domRefs.uploadBtn.textContent).toBe('Checking…');
+    vi.advanceTimersByTime(200);
+    expect(msgs).toEqual(['The security check didn’t go through. Try again.']);
+    expect(reports).toEqual([['turnstile_silent', 'timeout', '']]);
+    expect(domRefs.uploadBtn.textContent).toBe(UPLOAD_LABEL);
+    expect(domRefs.uploadBtn.disabled).toBe(false);
+
+    // The answer lands after all: nothing starts by itself, and the next press uses it.
+    fromGate({ op: 'token', id: posted[0].id, token: 'late-token' });
+    expect(go).not.toHaveBeenCalled();
+    press(go, state, domRefs, helpers);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(1);
+  });
 });
