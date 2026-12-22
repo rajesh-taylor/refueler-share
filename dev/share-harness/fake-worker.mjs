@@ -23,12 +23,14 @@ import { createHash } from 'node:crypto';
 import { issueBlindSignature } from '../../worker/src/nut00.js';
 import { blake3 } from '../../worker/node_modules/@noble/hashes/blake3.js';
 import { buildMerkleTree } from '../../worker/src/merkle.js';
+import { cleanStatus } from '../../worker/src/status_shape.js';
+import { navy } from './fake-navy.mjs';
 const KEY = '1'.repeat(64);
 const CHUNK = 32 * 1024 * 1024;
 const T = new Map();             // uuid → { total, bytes, chunks: [], dad, pw, expiry, done }
 const consumed = new Set();       // delete-after-download: the 410 tombstone (Test-Hardening-1)
 let ctl = { fail: 'none', slow: 0, rate: 0 };
-let lightning = 'phoenixd';      // GET/POST /admin/status (Admin-Access-1b)
+let shareStatus = cleanStatus(null);   // GET/POST /admin/status, in the Worker's own shape
 const ADMIN_KEY = process.env.FAKE_ADMIN_KEY || 'fake-admin-key';
 // FAKE_HELPER_KEY_FILE: read on every request, so a rehearsal can set and remove the helper key.
 const helperKey = () => { try { return process.env.FAKE_HELPER_KEY_FILE ? readFileSync(process.env.FAKE_HELPER_KEY_FILE, 'utf8') : (process.env.FAKE_HELPER_KEY || ''); } catch { return ''; } };
@@ -69,6 +71,8 @@ http.createServer(async (req, res) => {
     if (p[0] === '_ctl') { if (u.searchParams.get('tier')) auth.tier = u.searchParams.get('tier'); if (u.searchParams.get('signout')) auth.session = null; ctl = { fail: u.searchParams.get('fail') || 'none', slow: +(u.searchParams.get('slow') || 0), rate: +(u.searchParams.get('rate') || 0) }; return json(res, 200, ctl); }
     if (p[0] === '_last') return json(res, 200, auth.last);
     if (p[0] === '_reports') return json(res, 200, { log: R.log, rows: [...R.rows.values()] });
+    if (p[0] === '_status') return json(res, 200, shareStatus = cleanStatus(null));
+    if (p[0] === '_register') { R.rows.clear(); R.events = []; R.n = { R: 0, T: 0 }; return json(res, 200, {}); }
     if (p[0] === '_seed') {   // a live, complete transfer to look up and take down: /_seed?id=<uuid>
       const q = (k, d) => u.searchParams.get(k) ?? d;
       const ids = [q('id', crypto.randomUUID()), ...[...Array(+q('n', 0))].map(() => crypto.randomUUID())];
@@ -83,9 +87,14 @@ http.createServer(async (req, res) => {
     // The Terminal scripts' Access test: an expired token answers as the admin host does.
     if (p[0] === 'admin' && req.headers['cf-access-token'] === 'expired-token') return json(res, 401, { error: 'access' });
     if (p[0] === 'admin' && p[1] === 'reports') return reports(req, res, u, id);
-    if (p[0] === 'admin' && (p[1] === 'execution-dock' || p[1] === 'metrics')) {   // admin key only, as the Worker
-      if (role(req) !== 'admin') return json(res, 401, { error: 'Unauthorized' });
-      if (p[1] === 'metrics') return json(res, 200, {});
+    // Navy Office's figures (fake-navy.mjs). Admin key only, as the Worker.
+    if (p[0] === '_navy') return json(res, ...(await navy('GET', u.pathname, u.searchParams)));
+    if (p[0] === 'admin') {
+      if (role(req) !== 'admin' && p[1] !== 'test-credential') return json(res, 401, { error: 'Unauthorized' });
+      const out = p[1] === 'status' || p[1] === 'test-credential' ? null : await navy(req.method, u.pathname, u.searchParams, req.method === 'POST' || req.method === 'PUT' ? JSON.parse((await body(req)) || 'null') : null);
+      if (out) return json(res, ...out);
+    }
+    if (p[0] === 'admin' && p[1] === 'execution-dock') {
       // As handlers/execution_dock.js: every indexed transfer (the initiate write), newest first;
       // a take-down or deletion clears the entry. upload_complete = finalised (proposed, OSA-Tools-4).
       const now = Math.floor(Date.now() / 1000);
@@ -105,11 +114,12 @@ http.createServer(async (req, res) => {
       if (role(req) !== 'admin') return json(res, 401, { error: 'Unauthorised' });
       const b = req.method === 'POST' ? JSON.parse((await body(req)) || '{}') : {};
       if (u.pathname === '/admin/status') {
-        if (req.method === 'POST' && b.lightning_available) lightning = String(b.lightning_available);
-        return json(res, 200, req.method === 'POST' ? { ok: true } : { lightning_available: lightning, updated_at: Math.floor(Date.now() / 1000) });
+        if (req.method !== 'POST') return json(res, 200, shareStatus);
+        try { shareStatus = { ...shareStatus, ...cleanStatus(b, { strict: true }), updated_at: Math.floor(Date.now() / 1000) }; } catch (e) { return json(res, 400, { error: e.message }); }
+        return json(res, 200, { ok: true, status: shareStatus });
       }
-      if (u.pathname.endsWith('/activate')) return json(res, 200, { client_id: 'sbx_fake', live_key: 'rfs_sandbox_fake', sign_key: 'fake-sign-key', rail: b.rail ?? 'none', credits: 10 });
-      if (u.pathname.endsWith('/reset')) return json(res, 200, { ok: true, credits: 10, test_tokens: [] });
+      if (u.pathname.endsWith('/activate')) return json(res, 200, { live_key: 'rfs_test_live_made-up', sign_key: 'made-up-signing-key', rail: b.rail ?? 'identity', credits: b.rail === 'anonymous' ? null : 25, test_tokens: b.rail === 'anonymous' ? ['a', 'b'] : null, expires_at: Math.floor(Date.now() / 1000) + 30 * 86400 });
+      if (u.pathname.endsWith('/reset')) return json(res, 200, { rail: 'identity', credits: 25, test_tokens: null, reset_at: Math.floor(Date.now() / 1000), sandbox: true });
     }
     if (TRANSFER.includes(u.pathname) && !/^[0-9a-f-]{36}$/.test(id)) return json(res, 400, { error: 'missing_transfer_id' });
     // The receiver's password check, POST /unlock (any password opens it).

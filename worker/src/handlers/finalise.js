@@ -47,7 +47,7 @@ import { finaliseQuota } from '../quota_store.js';
 import { wrongSizeSegments, DELETE_BATCH } from '../sweep_rules.js';
 import { hasCref, hasQref } from '../seal.js';
 import { issueReceipt } from '../receipts.js';
-import { CITIZEN, storedTier } from '../tiers.js';
+import { CITIZEN, countTier, storedTier } from '../tiers.js';
 
 // base64url → Uint8Array. Returns null on any non-base64url input or decode
 // failure; the caller enforces the exact 32-byte length. Strict base64url
@@ -146,7 +146,8 @@ async function listBasedCompleteness(bucket, uuid, chunkCount) {
   return { missing, chunks: chunkKeys };
 }
 
-export async function handleFinalise(request, env, uuid, ctx) {
+// mark: the caller's log fields; mark.tier is set once the upload is finished (Navy-Office-Design-1).
+export async function handleFinalise(request, env, uuid, ctx, mark = {}) {
   if (!UUID_RE.test(uuid)) return err(400, 'Invalid transfer ID');
 
   // ── 1. Session-token auth (B12-3, SR S1.3) ────────────────────────────────
@@ -320,5 +321,6 @@ export async function handleFinalise(request, env, uuid, ctx) {
       { accepted_at: Math.floor(Date.now() / 1000) }));
   }
 
+  mark.tier = countTier(manifest);
   return json({ ok: true, merkle_root: merkleRoot });
 }

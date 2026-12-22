@@ -12,7 +12,10 @@
 // on*/src/srcdoc, importScripts, new Worker / SharedWorker, serviceWorker.register, and
 // trustedTypes.createPolicy outside frontend/trusted-types.js.
 //
-//   node bin/check-dom-sinks.mjs                 the release sources in frontend/ (CI)
+// Navy Office (navy-office/) runs Trusted Types with no policy at all (worker/src/admin_headers.js), so
+// it has no entry in ALLOWED and must never need one.
+//
+//   node bin/check-dom-sinks.mjs                 the release sources in frontend/, and navy-office/ (CI)
 //   node bin/check-dom-sinks.mjs --only <dir>    one built tree, e.g. dist/v/<sha> (ship-app.sh)
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -74,7 +77,7 @@ function stripComments(text) {
 const only = process.argv.indexOf('--only');
 const files = only > 0
   ? [...walk(resolve(ROOT, process.argv[only + 1] ?? ''))]
-  : [...walk(join(ROOT, 'frontend'), false), ...walk(join(ROOT, 'frontend', 'app')), ...walk(join(ROOT, 'frontend', 'blake3'))];
+  : [...walk(join(ROOT, 'frontend'), false), ...walk(join(ROOT, 'frontend', 'app')), ...walk(join(ROOT, 'frontend', 'blake3')), ...walk(join(ROOT, 'navy-office'))];
 
 const problems = [];
 const used = new Set();

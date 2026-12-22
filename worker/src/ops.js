@@ -22,6 +22,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabaseFetch } from './utils.js';
+import { LAST_OK_KEY as TOTALS_LAST_OK } from './daily_totals.js';
 
 export const COUNTERS = [
   'webhook_ok', 'webhook_sig_fail', 'webhook_error',
@@ -33,6 +34,7 @@ const DAY = 86400;
 const KEEP_SECONDS = 3 * DAY;
 export const SWEEP_STALE_SECONDS = 26 * HOUR; // the sweep runs at 03:30 daily
 export const R2_ERROR_THRESHOLD = 10;
+export const TOTALS_STALE_SECONDS = 3 * DAY;   // daily_totals.js saves every night at 04:15
 const SWEEP_LAST_OK = 'ops:sweep_last_ok';
 const HELLO = 'ops:hello';
 const DB_FAILS = 'ops:db_fails';
@@ -153,6 +155,16 @@ export const RULES = [
     ],
   },
   {
+    id: 'totals',
+    route: 'daily totals (04:15 UTC, hourly cron)',
+    fires: (s, x) => x.totalsStale,
+    subject: 'Daily totals not saved',
+    body: () => [
+      'No day has been saved for three days. Missed days are filled in by themselves for up to 88 days, so nothing is lost yet.',
+      'Check: Analytics Engine answering (CF_AE_TOKEN valid?); then Growth in Navy Office.',
+    ],
+  },
+  {
     id: 'db',
     route: 'Supabase REST API',
     fires: (s, x) => x.dbFails >= DB_DOWN_AFTER,
@@ -216,22 +228,25 @@ export async function runOpsCheck(env, now = nowS()) {
   if (!(await kv.get(HELLO))) {
     const ok = await sendOps(env, 'ops alerts are on', [
       'Ops alerts are on. This is the only email you get while nothing is wrong.',
-      `Watched: Stripe webhooks, the nightly sweep, email sending, R2 (${R2_ERROR_THRESHOLD}+ errors a day), the database.`,
+      `Watched: Stripe webhooks, the nightly sweep, the daily totals, email sending, R2 (${R2_ERROR_THRESHOLD}+ errors a day), the database.`,
     ], now);
     if (ok) await kv.put(HELLO, String(now));
   }
 
   // First run: no sweep yet, so today is the baseline; a sweep that never runs
   // still alerts 26 hours from now.
-  let last = Number(await kv.get(SWEEP_LAST_OK));
-  if (!Number.isFinite(last) || last <= 0) {
-    last = now;
-    await kv.put(SWEEP_LAST_OK, String(now));
-  }
+  const lastOk = async (key) => {
+    const t = Number(await kv.get(key));
+    if (Number.isFinite(t) && t > 0) return t;
+    await kv.put(key, String(now));
+    return now;
+  };
+  const last = await lastOk(SWEEP_LAST_OK);
+  const totals = await lastOk(TOTALS_LAST_OK);   // same baseline rule
   const before = Number(await kv.get(DB_FAILS)) || 0;
   const dbFails = (await probeDb(env)) === false ? before + 1 : 0;
   if (dbFails !== before) await kv.put(DB_FAILS, String(dbFails));
-  const x = { sweepStale: now - last > SWEEP_STALE_SECONDS, dbFails };
+  const x = { sweepStale: now - last > SWEEP_STALE_SECONDS, totalsStale: now - totals > TOTALS_STALE_SECONDS, dbFails };
   const s = await sums(env, now);
   const day = Math.floor(now / DAY);
 

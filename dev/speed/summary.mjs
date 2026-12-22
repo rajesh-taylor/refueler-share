@@ -84,7 +84,7 @@ export function rowsFromRun(run) {
 
 export const comparable = (r) => [r.page, r.engine, r.label ?? '', r.place ?? ''].join('|');
 
-// The Monday of a run's week (London date), as in navy-office/speed-view.js.
+// The Monday of a run's week (London date).
 export function weekOf(when) {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(when));
   const d = new Date(`${ymd}T00:00:00Z`);

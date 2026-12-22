@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { requireAdmin } from '../utils.js';
-import { storedTier } from '../tiers.js';
+import { storedTier, CITIZEN_GBP_PER_MONTH } from '../tiers.js';
 import { readErrorNotes } from './client_errors_kv.js';
 import { cleanStatus, isShapeError } from '../status_shape.js';
 
@@ -140,9 +140,6 @@ export async function handleAdminMetrics(request, env) {
 }
 
 async function fetchMetricsData(env) {
-  // Citizen £24/mo or £288/yr (= 12 × £24, Stripe-Account-1) — one monthly figure either way.
-  const TIER_MRR = { citizen: 24 };
-
   try {
     const countRes = await supabaseFetch(env, 'GET', '/rest/v1/subscribers?status=eq.active&select=tier');
     if (!countRes.ok) return err(502, 'Database unavailable');
@@ -154,7 +151,7 @@ async function fetchMetricsData(env) {
       subscribersByTier[t] = (subscribersByTier[t] ?? 0) + 1;
     }
 
-    const mrrGbp    = (subscribersByTier.citizen ?? 0) * TIER_MRR.citizen;
+    const mrrGbp    = (subscribersByTier.citizen ?? 0) * CITIZEN_GBP_PER_MONTH;
     const paidTotal = subscribersByTier.citizen ?? 0;
 
     const now          = new Date();

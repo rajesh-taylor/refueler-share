@@ -7,12 +7,13 @@
  *
  * Strict CSP: no inline script, handler or style in navy-office/ (classes, data-* and
  * listeners in the .js files); fonts self-hosted in navy-office/fonts/; every call is a
- * relative path to this same host. Speed files are read with FileReader (no network).
+ * relative path to this same host. Trusted Types with no policy at all (Navy-Office-Design-1):
+ * nothing in navy-office/ may turn a string into HTML, so every page is built with DOM calls.
  * Something new loads from elsewhere → widen exactly one directive here, never 'unsafe-inline'.
  * Kept free of imports so Node can load it as it is.
  */
 
-export const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+export const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
 
 export const ADMIN_HEADERS = Object.freeze({
   'Content-Security-Policy':   ADMIN_CSP,

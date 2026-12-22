@@ -28,8 +28,11 @@ import { getPool, spendCredits, refundCredits, StoreUnavailable } from './api_st
 import { handleAdminApiClientCreate, handleAdminApiClientRevoke, handleAdminQuotaProvision, handleAdminQuotaCancel, handleAdminStorageQuota } from './handlers/api_admin.js';
 import { handleApiCapabilities }      from './handlers/api_capabilities.js';
 import { handleAdminBtcRatePost, handleAdminBtcRateGet, refreshBtcRate } from './handlers/btc_rate.js';
-import { handleAdminBtcPrice }  from './handlers/btc_price.js';        // Share-B10-1: live display ticker
-import { handleGrowthSnapshot } from './handlers/growth_snapshot.js';  // Share-B10-1: growth chart lines
+import { handleGrowth }      from './handlers/growth.js';                    // Navy-Office-Design-1
+import { handleAdminHealth } from './handlers/admin_health.js';              // Navy-Office-Design-1
+import { refreshHours }      from './btc_hours.js';                          // Navy-Office-Design-1
+import { saveDailyTotals }   from './daily_totals.js';                       // Navy-Office-Design-1
+import { noteRelease }       from './release_marks.js';                      // Navy-Office-Design-1
 import { handleWebhookRegister }        from './webhook_reg.js';
 import { retryDeadLetterQueue } from './webhook_delivery.js';
 import { sealCref, sealQref } from './seal.js';                                // API-Repair-1, B12-3
@@ -171,9 +174,7 @@ const worker = {
         // Share-Dash-2: server-observed error log (KV, 90d). Fire-and-forget —
         // never blocks the response. Thrown errors are logged once in the outer
         // catch instead, so this covers only returned 4xx/5xx (no double-count).
-        // B12-2: the BTC ticker's 503 (CoinGecko down) is skipped — it is the
-        // chart overlay only and was half the log.
-        if (response.status >= 400 && endpoint !== 'admin_btc_price') {
+        if (response.status >= 400) {
           ctx.waitUntil(appendClientError(env, {
             status: response.status, endpoint, path, method: request.method,
           }));
@@ -226,7 +227,8 @@ const worker = {
           logEvent(env, { endpoint: 'api_credential_issue', tier: 'rate_limited', status: 429, latency: performance.now() - t0 });
           return rateLimitResponse(request, rl.resetAt, corsHeaders(request));
         }
-        return timed('api_credential_issue', () => handleApiCredentialIssue(request, env).then(r => addCors(r, request)));
+        // 'timed', not a tier: the handler writes the one row that counts the pass (tier 'api').
+        return timed('api_credential_issue', () => handleApiCredentialIssue(request, env).then(r => addCors(r, request)), { tier: 'timed' });
       }
 
             if (request.method === 'GET' && path === '/api/v1/capabilities') {
@@ -360,9 +362,9 @@ const worker = {
           logEvent(env, { endpoint: 'credential_issue', tier: 'rate_limited', status: 429, latency: performance.now() - t0 });
           return rateLimitResponse(request, rl.resetAt, corsHeaders(request));
         }
-        return timed('credential_issue', () => handleCredentialIssue(request, env).then(r => addCors(r, request)), {
-          httpProtocol: request.cf?.httpProtocol ?? '',
-        });
+        // mark.tier is filled in once a pass is issued, so Citizen passes count as Citizen.
+        const mark = { httpProtocol: request.cf?.httpProtocol ?? '' };
+        return timed('credential_issue', () => handleCredentialIssue(request, env, mark).then(r => addCors(r, request)), mark);
       }
 
       // ── Share-6-6b: PUT /upload/:uuid/:chunk RETIRED ─────────────────────────
@@ -414,7 +416,8 @@ const worker = {
         }
         const uuid = uuidOf();
         if (!uuid) return noTransferId();
-        return timed('upload_finalise', () => handleFinalise(request, env, uuid, ctx).then(r => addCors(r, request)));
+        const mark = {};   // the finished upload's tier, for the counts
+        return timed('upload_finalise', () => handleFinalise(request, env, uuid, ctx, mark).then(r => addCors(r, request)), mark);
       }
 
       // ── Password unlock — POST /unlock (was /auth/:uuid; /auth/* is sign-in's) ──
@@ -578,10 +581,13 @@ const worker = {
       if (path === '/admin/news-events' && (request.method === 'GET' || request.method === 'POST')) {
         return timed('admin_news_events', () => handleNewsEvents(request, env).then(r => addCors(r, request)));
       }
-      // Growth-signal events — DELETE by id.
-      const newsDeleteMatch = path.match(/^\/admin\/news-events\/([A-Za-z0-9_-]+)$/);
-      if (request.method === 'DELETE' && newsDeleteMatch) {
-        return timed('admin_news_events_delete', () => handleNewsEvents(request, env, newsDeleteMatch[1]).then(r => addCors(r, request)));
+      // Growth-signal events — PUT (edit) and DELETE by id.
+      const newsIdMatch = path.match(/^\/admin\/news-events\/([A-Za-z0-9_-]+)$/);
+      if (request.method === 'PUT' && newsIdMatch) {
+        return timed('admin_news_events_edit', () => handleNewsEvents(request, env, newsIdMatch[1]).then(r => addCors(r, request)));
+      }
+      if (request.method === 'DELETE' && newsIdMatch) {
+        return timed('admin_news_events_delete', () => handleNewsEvents(request, env, newsIdMatch[1]).then(r => addCors(r, request)));
       }
 
       // ── SW8: Hostname health — GET /admin/hostname-health ──────────────────
@@ -598,15 +604,12 @@ const worker = {
         return timed('admin_btc_rate_get', () => handleAdminBtcRateGet(request, env).then(r => addCors(r, request)));
       }
 
-      // ── Share-B10-1: live BTC/GBP display ticker (growth chart overlay) ────
-      // Distinct from /admin/btc-rate (governed rate card). KV-cached 15 min.
-      if (request.method === 'GET' && path === '/admin/btc-price') {
-        return timed('admin_btc_price', () => handleAdminBtcPrice(request, env).then(r => addCors(r, request)));
+      // ── Navy-Office-Design-1: the Growth and Health pages ─────────────────────
+      if (request.method === 'GET' && path === '/admin/growth') {
+        return timed('admin_growth', () => handleGrowth(request, env).then(r => addCors(r, request)));
       }
-
-      // ── Share-B10-1: growth snapshot (AE credentials-issued per tier) ──────
-      if (request.method === 'GET' && path === '/admin/growth-snapshot') {
-        return timed('admin_growth_snapshot', () => handleGrowthSnapshot(request, env).then(r => addCors(r, request)));
+      if (request.method === 'GET' && path === '/admin/health') {
+        return timed('admin_health', () => handleAdminHealth(request, env).then(r => addCors(r, request)));
       }
 
       if (request.method === 'GET' && path === '/admin/kv-stats') {
@@ -745,7 +748,7 @@ const worker = {
       } catch (e) {
         console.error('scheduled/hostname_health: unhandled error:', e);
       }
-            // Task 3 — BTC reference rate refresh (SW-MCP-W1)
+      // Task 3 — the API's BTC reference rate, from the hourly price (SW-MCP-W1)
       try {
         await refreshBtcRate(env);
       } catch (e) {
@@ -774,6 +777,18 @@ const worker = {
         await runOpsCheck(env);
       } catch {
         console.error('scheduled/ops_check: unhandled error');
+      }
+      // Navy-Office-Design-1: the price, once an hour, and the app's version when it changes.
+      // Neither throws; each has its own time limit.
+      await refreshHours(env);
+      await noteRelease(env);
+      // The day that ended at midnight, plus any night missed (04:15 UTC).
+      if (new Date(event.scheduledTime).getUTCHours() === 4) {
+        try {
+          await saveDailyTotals(env);
+        } catch (e) {
+          console.error('scheduled/daily_totals: failed:', e?.name ?? 'error');
+        }
       }
     }
 
@@ -1206,7 +1221,7 @@ const EXPIRY_WINDOWS = {
   citizen: 90 * 24 * 3600,  //  7,776,000 s
 };
 
-async function handleCredentialIssue(request, env) {
+async function handleCredentialIssue(request, env, mark = {}) {
   let body;
   try {
     body = await request.json();
@@ -1281,6 +1296,7 @@ async function handleCredentialIssue(request, env) {
     return err(500, 'Credential issuance failed');
   }
 
+  mark.tier = issuedTier;
   return json({
     signed_point:     signedPoint,
     mint_pubkey:      mintPubkey,
@@ -1721,6 +1737,7 @@ async function handleInitiate(request, env, ctx, uuid) {
     try {
       serial = verifyProofV2(JSON.parse(credential), env.MINT_PRIVATE_KEY).serial;
     } catch {
+      logEvent(env, { endpoint: 'upload_initiate', tier: resolvedTier, status: 401, errorMsg: 'credential_invalid' });
       return err(401, 'Invalid credential');
     }
   }

@@ -68,7 +68,7 @@ describe('one admin-path rule for the Worker and the inventory', () => {
   });
 
   it('the table has both hosts, every admin/staff gate on admin', () => {
-    expect(adminRows.length).toBe(40);
+    expect(adminRows.length).toBe(41);
     expect(rows.filter((r) => ['admin', 'staff'].includes(r.gate)).every((r) => r.host === 'admin')).toBe(true);
   });
 });
@@ -141,9 +141,9 @@ describe('admin host, good Access token: every Host api row → 404', () => {
 });
 
 // Pinned as literals, not read back from admin_headers.js: a change there has to change this too.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
-const NAVY_FILES = ['/', '/navy-office.js', '/navy-office.css', '/reports-view.js', '/dock-view.js', '/speed-view.js',
-  '/case-record-page.css', '/fonts/dm-sans-latin-400-normal.woff2'];
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+const NAVY_FILES = ['/', '/theme.js', '/navy-office.js', '/navy-office.css', '/dom.js', '/data.js', '/charts.js', '/codes.js',
+  '/growth-view.js', '/pages.js', '/transfers-view.js', '/reports-view.js', '/case-record-page.css', '/fonts/dm-sans-latin-400-normal.woff2'];
 
 describe('Navy Office (Admin-Access-1b): files on the admin host only', () => {
   it.each(NAVY_FILES)('admin host + token: %s → 200, exact admin headers, no CORS', async (p) => {
@@ -164,11 +164,19 @@ describe('Navy Office (Admin-Access-1b): files on the admin host only', () => {
     }
   });
 
-  it('every call in the page is relative: no other origin in WORKER', async () => {
-    const js = await (await call(env(), 'GET', '/navy-office.js', { origin: ADMIN_ORIGIN, token: await makeToken() })).text();
-    expect(js).toContain("const WORKER = '';");
-    expect(js).not.toMatch(/fetch\(\s*['"`]https?:/);
-    expect(js).not.toContain('/api/v1/sandbox/');
+  it('every call in the page is relative: no other origin, no sandbox link', async () => {
+    for (const p of NAVY_FILES.filter((f) => f.endsWith('.js'))) {
+      const js = await (await call(env(), 'GET', p, { origin: ADMIN_ORIGIN, token: await makeToken() })).text();
+      expect(js, p).not.toMatch(/fetch\(\s*['"`]https?:/);
+      expect(js, p).not.toMatch(/\bimport\b[^;]*['"]https?:/);
+      expect(js, p).not.toContain('/api/v1/sandbox/');
+    }
+  });
+
+  it('the files taken out in Navy-Office-Design-1 are gone', async () => {
+    for (const p of ['/speed-view.js', '/dock-view.js']) {
+      expect((await call(env(), 'GET', p, { origin: ADMIN_ORIGIN, key: ADMIN, token: await makeToken() })).status, p).toBe(404);
+    }
   });
 
   it('HEAD works; POST / is not a file', async () => {

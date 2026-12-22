@@ -95,12 +95,13 @@ Auth routes (`/auth/magic`, `/auth/verify`, `/chambers/session`, `/auth/signout*
 | GET | `/admin/api-stats` | admin | admin | — | `handleApiStats` |
 | GET | `/admin/news-events` | admin | admin | — | `handleNewsEvents` |
 | POST | `/admin/news-events` | admin | admin | — | `handleNewsEvents` |
+| PUT | `/admin/news-events/{id}` | admin | admin | — | `handleNewsEvents` |
 | DELETE | `/admin/news-events/{id}` | admin | admin | — | `handleNewsEvents` |
 | GET | `/admin/hostname-health` | admin | admin | — | `handleAdminHostnameHealth` |
 | POST | `/admin/btc-rate` | admin | admin | — | `handleAdminBtcRatePost` |
 | GET | `/admin/btc-rate` | admin | admin | — | `handleAdminBtcRateGet` |
-| GET | `/admin/btc-price` | admin | admin | — | `handleAdminBtcPrice` |
-| GET | `/admin/growth-snapshot` | admin | admin | — | `handleGrowthSnapshot` |
+| GET | `/admin/growth` | admin | admin | — | `handleGrowth` |
+| GET | `/admin/health` | admin | admin | — | `handleAdminHealth` |
 | GET | `/admin/kv-stats` | admin | admin | — | `handleAdminKvStats` |
 | POST | `/admin/r2-presign-test` | admin | admin | — | `handleAdminR2PresignTest` |
 | POST | `/api/v1/admin/quota/provision` | admin | admin | — | `handleAdminQuotaProvision` |
@@ -129,7 +130,7 @@ Auth routes (`/auth/magic`, `/auth/verify`, `/chambers/session`, `/auth/signout*
 | POST | `/auth/signout-everywhere` | session | api | — | `handleSignout` |
 <!-- routes:end -->
 
-76 routes: 36 on `api`; 40 on `admin` — 34 gated by the admin key alone and 6 by `staff` (admin or helper key). Anything not listed answers 404.
+77 routes: 36 on `api`; 41 on `admin` — 35 gated by the admin key alone and 6 by `staff` (admin or helper key). Anything not listed answers 404.
 
 **Report route tools (OSA-Tools-1 · 22 Oct 2026).** `/admin/reports/*` serve the Online Safety report route: `whoami` → `{role}`; `lookup` reads the R2 manifest only and answers `state` (`live` · `expired` · `gone` · `removed` · `not_found`) and `consumed`, plus `tier`, `created_at`, `expires_at`, `upload_complete` for live/expired — nothing else; the register (`register`, `open`, `update`, `export`, `export-training`, `delete-training`) lives in Supabase (`supabase/migrations/20261022_osa_tools_1_reports.sql`, functions only), keyed by case reference `R-YYYY-NNN` (training `T-YYYY-NNN`) and holding uuid8 — never the full transfer ID, an email, or the key part after the `#`. A helper may update CSEA and terrorism rows only and never changes a category. All answer `no-store`; 30 requests / 60 s per IP. Design: private `docs/OSA-Tools-plan-v1.md`.
 

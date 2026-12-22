@@ -65,6 +65,9 @@ export function displayName(tierKey) {
 /** Consumer wire value for a paid Citizen (Stripe axis). */
 export const CITIZEN = 'citizen';
 
+/** £24 a month, or £288 a year (= 12 × £24, Stripe-Account-1): one monthly figure either way. */
+export const CITIZEN_GBP_PER_MONTH = 24;
+
 // Stored values written before Stripe-Account-1 — R2 manifests, Execution Dock
 // KV entries, Analytics Engine tier labels — still say the old wire names until
 // they age out (manifests ≤ 90 days, AE ~90 days). READ ONLY: never written,
@@ -74,6 +77,14 @@ const LEGACY_STORED_TIER = Object.freeze({ max: CITIZEN, creative: CITIZEN });
 /** storedTier('max') → 'citizen'; any other value unchanged. For reads of stored tiers only. */
 export function storedTier(tier) {
   return Object.hasOwn(LEGACY_STORED_TIER, tier) ? LEGACY_STORED_TIER[tier] : tier;
+}
+
+/** The label our own soak uploads carry in the counts (Navy-Office-Design-1). Never a tier anyone holds. */
+export const TEST = 'test';
+
+/** The tier a transfer is counted under: 'test' for our own soak uploads, else its stored tier. */
+export function countTier(manifest) {
+  return manifest?.soak === true ? TEST : storedTier(manifest?.tier ?? 'free');
 }
 
 /** True for any tier that is not the free tier. */

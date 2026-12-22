@@ -6,14 +6,14 @@
 //     null-on-cold-start and population-from-KV.
 //   - btc_rate.js: POST /admin/btc-rate validation, GET /admin/btc-rate
 //     cold-start / populated / staleness; refreshBtcRate ±20% guard,
-//     cold-start unconditional write, CoinGecko error paths.
+//     cold-start unconditional write, no fresh hourly price (btc_hours.js).
 //
 // Dependencies mocked: env.STATUS_KV (KV mock), env.AE (fire-and-forget),
-// requireApiAuth (always resolves to identity rail), fetch (CoinGecko).
+// requireApiAuth (always resolves to identity rail), fetch (must never be called).
 //
 // Pattern: describe → test → assert. No external network calls.
 
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // We import the modules under test directly. api_auth is mocked below.
@@ -468,154 +468,58 @@ describe('handleAdminBtcRateGet', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// refreshBtcRate — CoinGecko cron task
+// refreshBtcRate — takes the newest hourly price; makes no request of its own
 // ─────────────────────────────────────────────────────────────────────────────
 describe('refreshBtcRate', () => {
-  // Save and restore global fetch between tests.
   const realFetch = global.fetch;
-  beforeEach(() => { global.fetch = realFetch; });
+  beforeEach(() => { global.fetch = vi.fn(async () => { throw new Error('no request expected'); }); });
+  afterEach(() => { expect(global.fetch).not.toHaveBeenCalled(); global.fetch = realFetch; });
 
-  function mockCoinGecko(gbp, status = 200) {
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ bitcoin: { gbp } }),
-        { status, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
-  }
-
-  function mockCoinGeckoNetworkError() {
-    global.fetch = vi.fn().mockRejectedValue(new TypeError('Network error'));
-  }
-
-  function mockCoinGeckoTimeout() {
-    global.fetch = vi.fn().mockImplementation(() =>
-      new Promise((_, reject) =>
-        setTimeout(() => {
-          const e = new Error('AbortError');
-          e.name = 'AbortError';
-          reject(e);
-        }, 0)
-      )
-    );
-  }
+  // The hourly record with one price, `ago` hours old.
+  const hours = (gbp, ago = 0) => ({ 'btc:gbp:hours': JSON.stringify({ v: 1, first: Math.floor(Date.now() / 3600e3) - ago, full: true, p: [gbp] }) });
+  const rate = (gbp) => ({ [BTC_RATE_KV_KEY]: JSON.stringify({ gbp_per_btc: gbp, set_by: 'mempool_cron', last_updated: '2026-09-10T03:00:00.000Z', source: 'mempool.space', previous: null }) });
+  const stored = (env) => env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
 
   test('cold start: writes rate unconditionally when no previous entry exists', async () => {
-    mockCoinGecko(62000);
-    const env = makeEnv();
+    const env = makeEnv(hours(62000));
     await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored.gbp_per_btc).toBe(62000);
-    expect(stored.set_by).toBe('coingecko_cron');
-    expect(stored.source).toBe('coingecko');
-    expect(stored.previous).toBeNull();
+    expect(await stored(env)).toMatchObject({ gbp_per_btc: 62000, set_by: 'mempool_cron', source: 'mempool.space', previous: null });
   });
 
   test('within guard: writes when change is exactly at the 20% threshold', async () => {
-    const existing = { gbp_per_btc: 50000, set_by: 'coingecko_cron', last_updated: '2026-09-10T03:00:00.000Z', source: 'coingecko', previous: null };
-    const env = makeEnv({ [BTC_RATE_KV_KEY]: JSON.stringify(existing) });
-    // Exactly 20% up → pctChange = 0.20, guard threshold is > 0.20, so this passes.
-    mockCoinGecko(60000);
+    const env = makeEnv({ ...hours(60000), ...rate(50000) });   // exactly 20 %: the guard is "more than"
     await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored.gbp_per_btc).toBe(60000);
+    expect((await stored(env)).gbp_per_btc).toBe(60000);
   });
 
-  test('guard breach: does NOT write when change exceeds ±20%', async () => {
-    const existing = { gbp_per_btc: 50000, set_by: 'coingecko_cron', last_updated: '2026-09-10T03:00:00.000Z', source: 'coingecko', previous: null };
-    const env = makeEnv({ [BTC_RATE_KV_KEY]: JSON.stringify(existing) });
-    // 25% up — guard breach
-    mockCoinGecko(62500);
+  test.each([[50000, 62500], [60000, 45000]])('guard breach: %i → %i is not written, and is logged', async (was, now) => {
+    const env = makeEnv({ ...hours(now), ...rate(was) });
     await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    // Original value must remain
-    expect(stored.gbp_per_btc).toBe(50000);
+    expect((await stored(env)).gbp_per_btc).toBe(was);
+    expect(env.AE.writeDataPoint).toHaveBeenCalledWith(expect.objectContaining({ blobs: ['btc_rate_guard', 'guard_breach', String(was), String(now)] }));
   });
 
-  test('guard breach: logs an AE event', async () => {
-    const existing = { gbp_per_btc: 50000, set_by: 'coingecko_cron', last_updated: '2026-09-10T03:00:00.000Z', source: 'coingecko', previous: null };
-    const env = makeEnv({ [BTC_RATE_KV_KEY]: JSON.stringify(existing) });
-    mockCoinGecko(62500); // 25% breach
+  test('a record written before 11 Jan 2027 (CoinGecko) becomes the previous block', async () => {
+    const env = makeEnv({ ...hours(63000), [BTC_RATE_KV_KEY]: JSON.stringify({ gbp_per_btc: 60000, set_by: 'coingecko_cron', last_updated: '2026-09-11T03:00:00.000Z', source: 'coingecko', previous: null }) });
     await refreshBtcRate(env);
-    expect(env.AE.writeDataPoint).toHaveBeenCalledWith(
-      expect.objectContaining({
-        blobs: expect.arrayContaining(['btc_rate_guard', 'guard_breach']),
-      })
-    );
+    expect(await stored(env)).toMatchObject({ gbp_per_btc: 63000, previous: { gbp_per_btc: 60000, set_by: 'coingecko_cron' } });
   });
 
-  test('guard breach: downward spike also suppressed (−25%)', async () => {
-    const existing = { gbp_per_btc: 60000, set_by: 'coingecko_cron', last_updated: '2026-09-10T03:00:00.000Z', source: 'coingecko', previous: null };
-    const env = makeEnv({ [BTC_RATE_KV_KEY]: JSON.stringify(existing) });
-    // 25% down — guard breach
-    mockCoinGecko(45000);
+  test.each([
+    ['no hourly record', {}],
+    ['a price four hours old', hours(62000, 4)],
+    ['a price below £1,000', hours(500)],
+    ['a price above £10,000,000', hours(10_000_001)],
+    ['a record that is not one', { 'btc:gbp:hours': '"x"' }],
+  ])('%s: last good stays, and it is logged', async (_, kv) => {
+    const env = makeEnv({ ...kv, ...rate(50000) });
     await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored.gbp_per_btc).toBe(60000);
-  });
-
-  test('previous block is set correctly after a successful write', async () => {
-    const existing = { gbp_per_btc: 60000, set_by: 'coingecko_cron', last_updated: '2026-09-11T03:00:00.000Z', source: 'coingecko', previous: null };
-    const env = makeEnv({ [BTC_RATE_KV_KEY]: JSON.stringify(existing) });
-    // 5% up — within guard
-    mockCoinGecko(63000);
-    await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored.gbp_per_btc).toBe(63000);
-    expect(stored.previous.gbp_per_btc).toBe(60000);
-    expect(stored.previous.set_by).toBe('coingecko_cron');
-  });
-
-  test('CoinGecko HTTP error: does not write, logs AE event', async () => {
-    global.fetch = vi.fn().mockResolvedValue(new Response('', { status: 429 }));
-    const env = makeEnv();
-    await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored).toBeNull();
-    expect(env.AE.writeDataPoint).toHaveBeenCalled();
-  });
-
-  test('CoinGecko network error: does not throw, does not write', async () => {
-    mockCoinGeckoNetworkError();
-    const env = makeEnv();
-    await expect(refreshBtcRate(env)).resolves.not.toThrow();
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored).toBeNull();
-  });
-
-  test('CoinGecko returns bad JSON structure: does not write', async () => {
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ not_bitcoin: {} }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    const env = makeEnv();
-    await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored).toBeNull();
-    expect(env.AE.writeDataPoint).toHaveBeenCalled();
-  });
-
-  test('sanity bounds: rate below £1,000 not written', async () => {
-    mockCoinGecko(500); // implausibly low
-    const env = makeEnv();
-    await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored).toBeNull();
-  });
-
-  test('sanity bounds: rate above £10,000,000 not written', async () => {
-    mockCoinGecko(10_000_001);
-    const env = makeEnv();
-    await refreshBtcRate(env);
-    const stored = await env.STATUS_KV.get(BTC_RATE_KV_KEY, { type: 'json' });
-    expect(stored).toBeNull();
+    expect((await stored(env)).gbp_per_btc).toBe(50000);
+    expect(env.AE.writeDataPoint).toHaveBeenCalledWith(expect.objectContaining({ blobs: ['btc_rate_guard', 'no_fresh_price', 'null', 'null'] }));
   });
 
   test('refreshBtcRate resolves without throwing even on KV failure', async () => {
-    mockCoinGecko(62000);
-    const env = makeEnv();
+    const env = makeEnv(hours(62000));
     env.STATUS_KV.put = vi.fn().mockRejectedValue(new Error('KV write failed'));
     await expect(refreshBtcRate(env)).resolves.not.toThrow();
   });

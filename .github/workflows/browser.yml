@@ -59,6 +59,10 @@ jobs:
       - name: Vectors + smoke in ${{ matrix.engine }}
         run: npx playwright test --project=${{ matrix.engine }}
 
+      # Navy Office under its own headers, with made-up figures (Navy-Office-Design-1).
+      - name: Navy Office in ${{ matrix.engine }}
+        run: npx playwright test -c playwright.navy.config.mjs --project=${{ matrix.engine }}
+
   real-safari:
     name: real Safari (vectors)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

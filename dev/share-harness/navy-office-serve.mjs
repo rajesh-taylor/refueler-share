@@ -7,7 +7,7 @@
 // in worker/test/admin_host.test.js and the live check.
 //   node dev/share-harness/fake-worker.mjs         # :8766 (FAKE_HELPER_KEY_FILE for the helper view)
 //   node dev/share-harness/navy-office-serve.mjs   # http://localhost:8767/
-// FAKE_WORKER overrides the fake Worker origin.
+// FAKE_WORKER overrides the fake Worker origin, NAVY_PORT the port. Made-up figures: fake-navy.mjs.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, normalize, extname, dirname } from 'node:path';
@@ -16,8 +16,8 @@ import { ADMIN_HEADERS } from '../../worker/src/admin_headers.js';
 import { ADMIN_PATH } from '../../bin/lib/route-inventory-lib.mjs';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../../navy-office');
-const FAKE = process.env.FAKE_WORKER || 'http://localhost:8766';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const FAKE = process.env.FAKE_WORKER || 'http://localhost:8766', PORT = +process.env.NAVY_PORT || 8767;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 async function proxy(req, res, path) {
   const chunks = [];
@@ -44,4 +44,4 @@ http.createServer(async (req, res) => {
     res.writeHead(e.code === 'ENOENT' ? 404 : 500, { ...ADMIN_HEADERS, 'Content-Type': 'text/plain' });
     res.end(e.code === 'ENOENT' ? 'not found' : String(e.message));
   }
-}).listen(8767, () => console.log(`navy office :8767 → ${DIR} (admin paths → ${FAKE})`));
+}).listen(PORT, () => console.log(`navy office :${PORT} → ${DIR} (admin paths → ${FAKE})`));

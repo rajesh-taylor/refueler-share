@@ -7,9 +7,9 @@
 // Schema (locked SW-MCP-Opus-2 / CLAUDE.md §API feature gates):
 //   {
 //     gbp_per_btc:  number,   // e.g. 62000
-//     source:       string,   // 'coingecko' | 'manual'
+//     source:       string,   // 'mempool.space' | 'manual' ('coingecko' in a record from before 11 Jan 2027)
 //     last_updated: string,   // ISO 8601
-//     set_by:       string,   // 'manual' | 'coingecko_cron'
+//     set_by:       string,   // 'manual' | 'mempool_cron'
 //     previous:     {         // null on first write
 //       gbp_per_btc:  number,
 //       set_by:       string,
@@ -22,17 +22,18 @@
 //
 // set_by values (exhaustive):
 //   'manual'          — POST /admin/btc-rate override by operator
-//   'coingecko_cron'  — 03:00 UTC daily cron (Task 3 in scheduled())
+//   'mempool_cron'    — 03:00 UTC daily cron (Task 3 in scheduled())
 //
 // ±20% guard (mandatory):
-//   If a previous entry exists and the new CoinGecko value differs by more than
+//   If a previous entry exists and the new value differs by more than
 //   20% from the previous gbp_per_btc, the write is suppressed.
 //   Log the guard breach to AE. Leave last-good in place.
 //   Manual overrides bypass the guard (operator is authoritative).
 //
-// CoinGecko endpoint:
-//   https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=gbp
-//   Response: { bitcoin: { gbp: <number> } }
+// Where the price comes from (Navy-Office-Design-1, 22 Dec 2026):
+//   the hourly price record, btc_hours.js. This file makes no request of its own.
+//   CoinGecko was dropped: it answers 403 to a request without a User-Agent, and its
+//   keyless access isn't meant for scheduled use.
 //
 // Admin routes:
 //   POST /admin/btc-rate  — X-Admin-Key gated manual override
@@ -43,12 +44,9 @@
 
 import { BTC_RATE_KV_KEY } from './api_capabilities.js';
 import { requireAdmin, isJsonObject } from '../utils.js';
+import { readHours, latestPrice, PRICE_SOURCE } from '../btc_hours.js';
 
-// CoinGecko free tier — no key required for simple/price.
-const COINGECKO_URL =
-  'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=gbp';
-
-// ±20% guard threshold. Mandatory — prevents a CoinGecko glitch repricing the API.
+// ±20% guard threshold. Mandatory — prevents one bad price repricing the API.
 const GUARD_THRESHOLD = 0.20;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -96,7 +94,7 @@ async function writeRateRecord(env, gbp_per_btc, set_by, current) {
 
   const record = {
     gbp_per_btc,
-    source:       set_by === 'manual' ? 'manual' : 'coingecko',
+    source:       set_by === 'manual' ? 'manual' : PRICE_SOURCE,
     last_updated: new Date().toISOString(),
     set_by,
     previous,
@@ -195,52 +193,19 @@ export async function handleAdminBtcRateGet(request, env) {
 // ─────────────────────────────────────────────────────────────────────────────
 // refreshBtcRate — called from scheduled() as Task 3 at 03:00 UTC.
 //
-// Fetches CoinGecko simple/price. Applies ±20% guard against previous value
-// if a previous entry exists. On guard breach: log to AE, leave last-good.
+// Takes the newest hourly price (no older than three hours). Applies the ±20% guard against the
+// previous value if there is one. On a breach, or with no fresh price: log to AE, leave last-good.
 //
-// On cold start (no previous entry): write unconditionally — any CoinGecko
-// value is better than null. The guard requires a previous to compare against.
+// On cold start (no previous entry): write unconditionally — any good price is better than null.
+// The guard requires a previous to compare against.
 //
-// This function is intentionally synchronous-looking — it must resolve (not
-// throw) so scheduled() can proceed to other tasks regardless. All errors are
-// caught and logged.
+// Must resolve (not throw) so scheduled() can proceed to other tasks regardless.
 // ─────────────────────────────────────────────────────────────────────────────
-export async function refreshBtcRate(env) {
-  // ── Fetch CoinGecko ───────────────────────────────────────────────────────
-  let newRate;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
-
-    let cgRes;
-    try {
-      cgRes = await fetch(COINGECKO_URL, {
-        headers: { 'Accept': 'application/json' },
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!cgRes.ok) {
-      console.error(`btc_rate/cron: CoinGecko returned HTTP ${cgRes.status}`);
-      _logAeGuardBreach(env, null, null, `coingecko_http_${cgRes.status}`);
-      return;
-    }
-
-    const data = await cgRes.json();
-    newRate = data?.bitcoin?.gbp;
-
-    if (typeof newRate !== 'number' || !Number.isFinite(newRate) || newRate <= 0) {
-      console.error('btc_rate/cron: CoinGecko response missing bitcoin.gbp:', JSON.stringify(data));
-      _logAeGuardBreach(env, null, null, 'coingecko_bad_response');
-      return;
-    }
-  } catch (e) {
-    // Network error or timeout.
-    const reason = e?.name === 'AbortError' ? 'coingecko_timeout' : 'coingecko_network_error';
-    console.error(`btc_rate/cron: fetch failed (${reason}):`, e?.message ?? e);
-    _logAeGuardBreach(env, null, null, reason);
+export async function refreshBtcRate(env, now = Math.floor(Date.now() / 1000)) {
+  const newRate = latestPrice(await readHours(env), now)?.price;
+  if (!newRate) {
+    console.error('btc_rate/cron: no fresh hourly price; keeping the last good rate.');
+    _logAeGuardBreach(env, null, null, 'no_fresh_price');
     return;
   }
 
@@ -263,17 +228,10 @@ export async function refreshBtcRate(env) {
   }
   // Cold start OR within guard: write.
 
-  // ── Sanity bounds (belt-and-suspenders) ───────────────────────────────────
-  if (newRate < 1_000 || newRate > 10_000_000) {
-    console.error(`btc_rate/cron: CoinGecko rate ${newRate} outside sanity bounds — not writing.`);
-    _logAeGuardBreach(env, current?.gbp_per_btc ?? null, newRate, 'sanity_bounds');
-    return;
-  }
-
   // ── Write ─────────────────────────────────────────────────────────────────
   try {
-    await writeRateRecord(env, newRate, 'coingecko_cron', current);
-    console.log(`btc_rate/cron: rate updated to £${newRate.toLocaleString()}/BTC via CoinGecko.`);
+    await writeRateRecord(env, newRate, 'mempool_cron', current);
+    console.log(`btc_rate/cron: rate updated to £${newRate.toLocaleString()}/BTC via ${PRICE_SOURCE}.`);
   } catch (e) {
     console.error('btc_rate/cron: KV write failed:', e);
   }

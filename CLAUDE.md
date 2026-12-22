@@ -1,5 +1,5 @@
 # CLAUDE.md — refueler-share
-> **Version:** 2.32 | **Initialised:** CC-64 · 8 July 2026 | **Updated:** Navy-Office-Design-Opus · 22 Dec 2026
+> **Version:** 2.33 | **Initialised:** CC-64 · 8 July 2026 | **Updated:** Navy-Office-Design-1 · 22 Dec 2026
 > Load alongside `../refueler-share-private/strategy/share-sessions.md` (and `Share-Master-Context.md` beside it) at the start of every session on this repo.
 > For platform-wide context (brand, Supabase, Numo), load the main `claude.md` + `Refueler_MasterContext_CC64.md`.
 
@@ -90,7 +90,9 @@ commit command at session close, without being asked.
    Git-connected; pushing does nothing here. Rajesh runs it. Since H6a (Admin-Access-1b, 31 Oct) it also
    serves **Navy Office** on `admin.share.refueler.io`, behind Cloudflare Access: the source is
    `navy-office/` (static assets, headers in `worker/src/admin_headers.js`), shipped by the same
-   `npm run deploy` — never by `ship-app.sh`. Every admin path answers 404 on `api.share`.
+   `npm run deploy` — never by `ship-app.sh`. Every admin path answers 404 on `api.share`. Its pages run
+   Trusted Types with **no policy**: DOM calls only (`dom.js`), never an HTML string. Browser tests:
+   `npm run test:navy` (made-up figures, no build).
 2. **`share.refueler.io`** — the ONLY place Share's frontend is served. Cloudflare Pages project
    `refueler-share-app`, **direct upload** (never Git-connected), reached ONLY via `bin/ship-app.sh`.
    Rajesh runs it. Its `refueler-share-app.pages.dev` alias is in no allowlist — never link it, never verify there.

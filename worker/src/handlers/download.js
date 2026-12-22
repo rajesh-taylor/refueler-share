@@ -82,7 +82,7 @@ import { hasCref } from '../seal.js';
 import { notifyTransfer, EVENTS } from '../webhook_delivery.js';
 import { destroyTransfer } from './delete_transfer.js';
 import { updateManifest } from '../latch.js';
-import { storedTier } from '../tiers.js';
+import { countTier } from '../tiers.js';
 import {
   isVerifiedPath,
   readSidecarWithRootCheck,
@@ -144,7 +144,7 @@ export async function handleDownload(request, env, ctx, uuid, chunkIndex) {
   if (chunkIndex === 0 && manifest.upload_complete === true) {
     logEvent(env, {
       endpoint:    'download_tier',
-      tier:        storedTier(manifest.tier ?? 'free'),
+      tier:        countTier(manifest),
       status:      200,
       latency:     0,
       totalChunks: manifest.total_chunks ?? 0,
@@ -325,6 +325,10 @@ export function finishDownload(request, env, ctx, uuid, chunkIndex, manifest, dl
   // ── SW5: emit cargo.discharged receipt ────────────────────────────────────
   // Fires independently of DAD — destruction does not suppress the receipt.
   const isLastChunk = manifest.total_chunks > 0 && chunkIndex === manifest.total_chunks - 1;
+
+  // Navy-Office-Design-1: one count when the last part goes out whole. A close count, not a
+  // receipt: parts leave side by side, and a retried last part counts again. Tier only.
+  if (isLastChunk && dlResponse.status === 200) logEvent(env, { endpoint: 'download_done', tier: countTier(manifest) });
   if (isLastChunk && hasCref(manifest)) {
     ctx.waitUntil(
       (async () => {
