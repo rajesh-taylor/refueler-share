@@ -479,14 +479,16 @@ prove_gate() {
 }
 
 # GitHub must refuse to move or delete app-* tags, and lock published releases.
+# GitHub leaves bypass_actors out for a sign-in that may not see it: that fails here, it isn't "nobody"
+# (Share-Snags-4). bin/gh-token.sh's token sees it with Administration read.
 check_protections() {
   local id ok=""
   for id in $(gh api "repos/$REPO/rulesets" --jq '.[] | select(.target=="tag" and .enforcement=="active") | .id' 2>/dev/null); do
     if [ "$(gh api "repos/$REPO/rulesets/$id" --jq '[(.conditions.ref_name.include | index("refs/tags/app-*") != null),
         ([.rules[].type] | index("update") != null), ([.rules[].type] | index("deletion") != null),
-        (.bypass_actors | length == 0)] | all' 2>/dev/null)" = "true" ]; then ok=1; fi
+        (.bypass_actors == [])] | all' 2>/dev/null)" = "true" ]; then ok=1; fi
   done
-  [ -n "$ok" ] || die "no active tag ruleset on refs/tags/app-* blocking update + deletion with no bypass (GitHub → Settings → Rules → Rulesets)"
+  [ -n "$ok" ] || die "no active tag ruleset on refs/tags/app-* blocking update + deletion with no bypass, or this GitHub sign-in can't see who may bypass it (GitHub → Settings → Rules → Rulesets)"
   [ "$(gh api "repos/$REPO/immutable-releases" --jq '.enabled' 2>/dev/null)" = "true" ] \
     || die "release immutability is off (GitHub → Settings → General → Releases)"
 }
