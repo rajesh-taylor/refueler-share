@@ -115,18 +115,18 @@ describe('where the counts come from', () => {
     expect(b.name).toBe('b');
   });
 
-  it('the 03:30 sweep: success counts sweep_ok + last-ok time; an R2 failure counts sweep_fail and r2_error', async () => {
+  it('the 03:33 sweep: success counts sweep_ok + last-ok time; an R2 failure counts sweep_fail and r2_error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const good = opsEnv({ BUCKET: makeBucket() });
-    await worker.scheduled({ cron: '30 3 * * *' }, good, makeCtx());
+    await worker.scheduled({ cron: '33 3 * * *' }, good, makeCtx());
     const now = Math.floor(Date.now() / 1000);
     expect((await sums(good, now)).sweep_ok).toBe(1);
     expect(Number(good.STATUS_KV._store.get('ops:sweep_last_ok'))).toBeGreaterThan(now - 60);
 
     const bad = opsEnv({ BUCKET: { async list() { throw new Error('R2 down'); } } });
     const ctx = makeCtx();
-    await worker.scheduled({ cron: '30 3 * * *' }, bad, ctx);
+    await worker.scheduled({ cron: '33 3 * * *' }, bad, ctx);
     await ctx.settle();
     const s = await sums(bad, Math.floor(Date.now() / 1000));
     expect(s.sweep_fail).toBe(1);

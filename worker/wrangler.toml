@@ -120,7 +120,7 @@ dataset  = "share_events"
 
 # SW4b: daily dead-letter webhook retry — 03:00 UTC
 [triggers]
-crons = ["0 3 * * *", "30 3 * * *", "15 * * * *"]  # 03:30 = nightly_sweep.js; :15 hourly = sign-in sweep (Tombstone-30) + ops check (Ops-Alerts-1)
+crons = ["0 3 * * *", "33 3 * * *", "15 * * * *"]  # 03:33 = nightly_sweep.js (Three Tides); :15 hourly = sign-in sweep (Tombstone-30) + ops check (Ops-Alerts-1)
 
 # SW1: custom hostname routing — api.share.refueler.io → this Worker
 [[routes]]

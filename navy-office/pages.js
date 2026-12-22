@@ -118,7 +118,7 @@ export function storagePage() {
     return h('div', { class: 'split' }, h('div', { class: 'panel' }, h2('Held now'), c, fine('Sizes are of the locked files, as stored. Nothing here can be tied to one transfer.', 'under')),
       h('div', { class: 'side-figs' }, h('div', { class: 'figs2' }, [
         fig('Held now', gbText(x.total_bytes), plural(n, 'live transfer')), fig('Storage cost', storageCost(x.total_bytes), 'A month, at this size'),
-        fig('Of the space set aside', `${num(x.budget_band_pct ?? 0)}%`, `${num(GB((x.budget_gib ?? 0) * 1024 ** 3))} GB in all`), fig('Waiting for the sweep', num(x.expired?.transfers ?? 0), 'Three Tides: kept 48 hours, then cleared at 03:30')])));
+        fig('Of the space set aside', `${num(x.budget_band_pct ?? 0)}%`, `${num(GB((x.budget_gib ?? 0) * 1024 ** 3))} GB in all`), fig('Waiting for the sweep', num(x.expired?.transfers ?? 0), 'Three Tides: kept 48 hours, then cleared at 03:33 GMT')])));
   });
   return ['Storage', [main]];
 }

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // nightly_sweep.js — what happens to a transfer after it ends (Tombstone-30 · 16 Oct 2026)
 //
-// Runs from the 03:30 cron (index.js) and POST /admin/nightly-sweep. Three jobs:
+// Runs from the 03:33 cron (index.js) and POST /admin/nightly-sweep. Three jobs:
 //
 //   1. Leftover record → deleted 30 days after the transfer ended (Privacy-Share-1).
 //      The record is exactly { consumed: true, consumed_at } (buildTombstone;

@@ -635,7 +635,7 @@ const worker = {
       if (request.method === 'POST' && path === '/admin/quota-reconcile') {
         return timed('admin_quota_reconcile', () => handleQuotaReconcile(request, env).then(r => addCors(r, request)));
       }
-      // ── Tombstone-30: the 03:30 nightly sweep on demand (dry run unless dry_run=false) ─
+      // ── Tombstone-30: the 03:33 nightly sweep on demand (dry run unless dry_run=false) ─
       if (request.method === 'POST' && path === '/admin/nightly-sweep') {
         return timed('admin_nightly_sweep', () => handleNightlySweep(request, env).then(r => addCors(r, request)));
       }
@@ -794,7 +794,7 @@ const worker = {
 
     // Tombstone-30: after a transfer ends — expired purge, residue, and the
     // leftover record deleted 30 days on. Own cron, so its own request budget.
-    if (event.cron === '30 3 * * *') {
+    if (event.cron === '33 3 * * *') {
       try {
         await runNightlySweep(env, Math.floor(Date.now() / 1000));
         await recordSweep(env, true);

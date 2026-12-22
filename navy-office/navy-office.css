@@ -30,7 +30,8 @@ a { color: inherit; }
 /* ── Shell ── */
 #shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
 #side { padding: 30px 0 22px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.brand { font: 500 15px/1.2 var(--sans); padding: 0 24px 22px; }
+/* The wordmark, as in Share's header (Share sets it in Satoshi, which can't be in a public repo). */
+.brand { font: 500 14px/1.2 var(--sans); letter-spacing: .04em; white-space: nowrap; padding: 0 12px 22px 24px; } .brand .slash { white-space: pre; } .brand .slash, .brand .part { font-weight: 400; color: var(--fg3); }
 .nav h2 { font: 400 13px/1 var(--sans); color: var(--fg3); padding: 0 24px; margin: 18px 0 6px; }
 .nav a { display: block; padding: 7px 24px 7px 22px; border-left: 2px solid transparent; color: var(--fg2); text-decoration: none; }
 .nav a:focus-visible { outline-offset: -3px; }

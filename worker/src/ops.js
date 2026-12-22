@@ -32,7 +32,7 @@ export const COUNTERS = [
 const HOUR = 3600;
 const DAY = 86400;
 const KEEP_SECONDS = 3 * DAY;
-export const SWEEP_STALE_SECONDS = 26 * HOUR; // the sweep runs at 03:30 daily
+export const SWEEP_STALE_SECONDS = 26 * HOUR; // the sweep runs at 03:33 daily
 export const R2_ERROR_THRESHOLD = 10;
 export const TOTALS_STALE_SECONDS = 3 * DAY;   // daily_totals.js saves every night at 04:15
 const SWEEP_LAST_OK = 'ops:sweep_last_ok';
@@ -125,7 +125,7 @@ export const RULES = [
   },
   {
     id: 'sweep',
-    route: 'nightly sweep (03:30 UTC cron)',
+    route: 'nightly sweep (03:33 UTC cron)',
     fires: (s, x) => s.sweep_fail > 0 || x.sweepStale,
     subject: 'Nightly sweep failed or missed',
     body: (s, x) => [

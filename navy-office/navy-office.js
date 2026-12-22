@@ -47,7 +47,7 @@ function side() {
   const other = theme() === 'paper' ? ['carbon', 'Carbon'] : ['paper', 'Paper'];
   const foot = h('div', { class: 'foot' }, role === 'helper' && h('span', { class: 'fine' }, 'Helper’s key: Cases only'),
     link(other[1], () => { setTheme(other[0]); side(); }, `Change to ${other[1]}`), link('Sign out', signOut));
-  $('side').replaceChildren(h('div', { class: 'brand' }, 'Navy Office'), ...(phone.matches ? [h('details', { class: 'menu' }, h('summary', {}, 'Menu'), nav, foot)] : [nav, foot]));
+  $('side').replaceChildren(h('div', { class: 'brand' }, 'Refueler', h('span', { class: 'slash' }, ' / '), h('span', { class: 'part' }, 'Navy Office')), ...(phone.matches ? [h('details', { class: 'menu' }, h('summary', {}, 'Menu'), nav, foot)] : [nav, foot]));
 }
 
 // ── The page on screen ──────────────────────────────────────────────────────

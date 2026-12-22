@@ -151,8 +151,9 @@ test('the plain name leads; its London name sits underneath', async ({ page }) =
   await expect(page.locator('h1:visible')).toHaveText('Transfers');
   await expect(page.locator('.london')).toHaveText('Execution Dock');
   await expect(page.locator('.nav')).not.toContainText('Execution Dock');
+  await expect(page.locator('.brand')).toHaveText('Refueler / Navy Office');
   await page.evaluate(() => { location.hash = 'storage'; }); await settled(page);
-  await expect(page.locator('.fig', { hasText: 'Waiting for the sweep' })).toContainText('Three Tides: kept 48 hours');
+  await expect(page.locator('.fig', { hasText: 'Waiting for the sweep' })).toContainText('Three Tides: kept 48 hours, then cleared at 03:33 GMT');
   await expect(page.locator('.london')).toHaveCount(0);
   await page.evaluate(() => { location.hash = 'health'; }); await settled(page);
   await expect(page.locator('h1:visible')).toHaveText('Health');

@@ -1,5 +1,5 @@
 // test/nightly_sweep.test.js
-// Tombstone-30 (16 Oct 2026): the 03:30 nightly sweep — worker/src/nightly_sweep.js.
+// Tombstone-30 (16 Oct 2026): the 03:33 nightly sweep — worker/src/nightly_sweep.js.
 //
 // Covers: a leftover record ({consumed, consumed_at}) is deleted 30 days after
 // the transfer ended and never sooner · live, in-progress and odd-shaped
@@ -14,6 +14,9 @@ import {
 } from 'src/nightly_sweep.js';
 import { makeBucket, makeKV, NOW, DAY, U, transfer, complete, partial, dock } from './_r2_mock.js';
 import { transferRequest } from './helpers/transfer-request.js';
+import toml from '../wrangler.toml?raw';
+import indexSrc from '../src/index.js?raw';
+
 
 beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(NOW * 1000));
 afterEach(() => vi.restoreAllMocks());
@@ -228,11 +231,18 @@ describe('POST /admin/nightly-sweep', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('cron', () => {
-  it('the 03:30 trigger runs the sweep; the 03:00 one does not', async () => {
+  it('every schedule in wrangler.toml is one the Worker answers to, and the other way round', () => {
+    const set = JSON.parse(toml.match(/^crons = (\[.*?\])/m)[1]);
+    const handled = [...indexSrc.matchAll(/event\.cron === '([^']+)'/g)].map((m) => m[1]);
+    expect([...new Set(handled)].sort()).toEqual([...set].sort());
+    expect(set).toContain('33 3 * * *');
+  });
+
+  it('the 03:33 trigger runs the sweep; the 03:00 one does not', async () => {
     const { default: worker } = await import('src/index.js');
     const T = U(1);
     const bucket = makeBucket(tomb(T, NOW - 31 * DAY));
-    await worker.scheduled({ cron: '30 3 * * *' }, env(bucket), {});
+    await worker.scheduled({ cron: '33 3 * * *' }, env(bucket), {});
     expect(bucket._store.has(`${T}/manifest.json`)).toBe(false);
 
     const bucket2 = makeBucket(tomb(T, NOW - 31 * DAY));
