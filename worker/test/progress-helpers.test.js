@@ -3,8 +3,8 @@
  *
  * Imports the browser's own frontend/progress.js, as part-crypto.test.js does.
  */
-import { describe, it, expect } from 'vitest';
-import { RETRY_DELAYS_MS, timeLeftText, makeRateMeter, progressBytesText } from '../../frontend/progress.js';
+import { describe, it, expect, vi } from 'vitest';
+import { RETRY_DELAYS_MS, timeLeftText, makeRateMeter, makeSteadyProgress, progressBytesText } from '../../frontend/progress.js';
 
 describe('RETRY_DELAYS_MS', () => {
   it('never waits more than 10 s, about 2 min in all', () => {
@@ -90,5 +90,29 @@ describe('progressBytesText', () => {
     expect(progressBytesText(404.4 * MiB, 404.4 * MiB)).toBe('404 MB of 404 MB');
     expect(progressBytesText(3.8 * GiB, 3.8 * GiB)).toBe('3.8 GB of 3.8 GB');
     expect(progressBytesText(0.3 * GiB, 3.8 * GiB)).toBe('0.3 GB of 3.8 GB');   // float edge: 0.3 / 0.1
+  });
+});
+
+// Share-Snags-4 (22 Dec 2026): the pace of the words, with the defaults both pages use.
+describe('makeSteadyProgress pace', () => {
+  it('the amount moved changes every 4 s, the time left at most every 8 s', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      const t0 = performance.now(), words = [], lefts = [];
+      const steady = makeSteadyProgress(900e6, (_b, w) => {
+        if (!w) return;
+        const at = performance.now() - t0, left = steady.left();
+        words.push(at);
+        if (left && left !== lefts.at(-1)?.left) lefts.push({ at, left });
+      });
+      // Speeding up all the way, so the honest time left changes at every step of the words.
+      for (let s = 0; s < 30; s += 0.5) { steady.set(s * s * 1e6); vi.advanceTimersByTime(500); }
+      steady.stop();
+      const gaps = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
+      expect(words.length).toBeGreaterThanOrEqual(7);
+      expect(gaps(words).every((g) => g === 4000), String(words)).toBe(true);
+      expect(lefts.length).toBeGreaterThanOrEqual(3);
+      expect(gaps(lefts.map((x) => x.at)).every((g) => g === 8000), JSON.stringify(lefts)).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
 });

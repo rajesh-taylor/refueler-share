@@ -74,9 +74,11 @@ export function openGate({ container, purpose, on = {} }) {
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('loading', 'eager');
   frame.setAttribute('sandbox', SANDBOX);
-  // Invisible until the gate page has loaded: a blocked gate would otherwise paint the
-  // browser's blank error page into the box (seen live in Safari, 6 Nov).
-  frame.classList.add('is-waiting');
+  // Hidden, taking no room, except while Cloudflare asks for a click. While the check runs by
+  // itself there is nothing to see: Vanadium painted the empty frame as a white box (18 Dec),
+  // and a blocked gate would paint the browser's blank error page (Safari, 6 Nov).
+  const showFrame = (on) => frame.classList.toggle('is-waiting', !on);
+  showFrame(false);
 
   let id = null;
   let ready = false;
@@ -91,7 +93,6 @@ export function openGate({ container, purpose, on = {} }) {
     if (m.op === 'ready') {
       if (ready) return;
       ready = true;
-      frame.classList.remove('is-waiting');
       id = newRequestId();
       shownTheme = pageTheme();
       post({ op: 'init', id, purpose, theme: shownTheme });
@@ -99,6 +100,7 @@ export function openGate({ container, purpose, on = {} }) {
       return;
     }
     if (m.id !== id) return;
+    showFrame(m.op === 'asking');
     if (m.op === 'asking') on.asking?.();
     else if (m.op === 'token') on.token?.(m.token);
     else if (m.op === 'expired') on.expired?.();
@@ -121,6 +123,7 @@ export function openGate({ container, purpose, on = {} }) {
     get ready() { return ready; },
     reset() {
       if (!ready) return;
+      showFrame(false);
       id = newRequestId();
       post({ op: 'reset', id });
     },

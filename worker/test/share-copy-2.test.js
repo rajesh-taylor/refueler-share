@@ -94,7 +94,7 @@ describe('security check that never loads (upload-turnstile.js, through the gate
   // Turnstile-Gate-1: the check runs in a framed gate page. Here the gate never answers.
   function fakePage() {
     const frames = [];
-    const el = (tag) => ({ tag, attrs: {}, classList: { add() {}, remove() {} }, setAttribute(k, v) { this.attrs[k] = v; },
+    const el = (tag) => ({ tag, attrs: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute(k, v) { this.attrs[k] = v; },
       remove() { this.removed = true; }, appendChild(c) { if (c.tag === 'iframe') frames.push(c); }, contentWindow: { postMessage() {} } });
     const container = el('div'), wrap = el('div');
     vi.stubGlobal('document', {

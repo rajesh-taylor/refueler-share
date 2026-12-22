@@ -158,7 +158,8 @@ export function setProgressWords(el, done, total, left) {
 // `words` is true at most every textMs (the byte figure), with the time left
 // changing at most every leftMs. set() starts it, stop() ends it.
 // Share-Progress-2 (Rajesh, 10 Dec, "unhurried"): figure every 5 s (was 2), time left every 10 s (was 5).
-export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 5000, leftMs = 10000 } = {}) {
+// Share-Snags-4 (22 Dec): 4 s and 8 s, a one-week trial; the pace is chosen on 31 Dec.
+export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 4000, leftMs = 8000 } = {}) {
   const meter = makeRateMeter(10_000, 5_000, leftMs);
   let actual = 0, shown = 0, last = 0, textAt = -Infinity, timer = null;
   const tick = () => {

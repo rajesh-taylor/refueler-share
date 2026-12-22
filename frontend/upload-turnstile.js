@@ -97,6 +97,7 @@ export function renderTurnstile(state, domRefs, helpers) {
         state.turnstileToken = null;
         turnstileFailed = true;
         turnstileAsking = false;
+        wrapEl()?.classList.add('hidden');   // the frame is hidden: no panel without a box
         domRefs.uploadBtn.disabled = _uploadBtnDisabled(state, domRefs);
         if (startWhenChecked) {
           _cancelQueuedStart(state, domRefs);

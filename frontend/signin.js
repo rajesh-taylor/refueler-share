@@ -116,6 +116,7 @@ function loadTurnstile() {
       expired: () => { turnstileToken = null; els.send.disabled = true; },
       error: (code) => {
         turnstileToken = null; els.send.disabled = true;
+        els.check.classList.remove('is-asking');
         if (code === 'load') dropGate();
       },
     },

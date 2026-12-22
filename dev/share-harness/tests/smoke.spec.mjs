@@ -499,7 +499,6 @@ test('gate: Cloudflare\'s script never loads in the app page; the frame is the g
   await expect(frame).toHaveAttribute('src', 'http://localhost:8768/');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
-  await expect(frame).not.toHaveClass(/is-waiting/);
   await expect(page.locator('#share-card')).toBeHidden();
   const link = await finishSend(page);
   expect(link).toContain('?uuid=');
@@ -507,6 +506,7 @@ test('gate: Cloudflare\'s script never loads in the app page; the frame is the g
   expect(await page.locator('script[src*="turnstile"]').count()).toBe(0);
   const gate = page.frames().find((f) => f.url().startsWith('http://localhost:8768/'));
   expect(await gate.evaluate(() => typeof window.turnstile)).toBe('object');
+  await expect(frame).toHaveClass(/is-waiting/);   // passed by itself: the frame never showed
   expect(problems).toEqual([]);
 });
 
@@ -515,7 +515,9 @@ test('gate: Cloudflare asks for a click → the box shows; a forged token from t
   await sender(page, browserName, problems);
   await pick(page, '/?ts=click');
   await expect(page.locator('#turnstile-wrap')).toBeVisible();
-  expect((await page.locator('iframe#cf-gate').boundingBox()).width).toBe(300);   // option C: Cloudflare's fixed size
+  await expect(page.locator('iframe#cf-gate')).toHaveCSS('visibility', 'visible');
+  const box = await page.locator('iframe#cf-gate').boundingBox();
+  expect([box.width, box.height]).toEqual([300, 65]);   // option C: Cloudflare's fixed size
   // The gate page fits its frame exactly: anything taller or wider draws scrollbars (2 Dec 2026).
   const gatePage = page.frames().find((f) => f.url().startsWith('http://localhost:8768/'));
   await expect.poll(() => gatePage.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([300, 65]);
@@ -526,6 +528,47 @@ test('gate: Cloudflare asks for a click → the box shows; a forged token from t
   await expect(page.locator('#upload-btn')).toBeDisabled();
   await page.frameLocator('iframe#cf-gate').getByText('Verify you are human (stub)').click();
   await expect(page.locator('#upload-btn')).toBeEnabled();
+  await expect(page.locator('#turnstile-wrap')).toBeHidden();
+  await expect(page.locator('iframe#cf-gate')).toHaveClass(/is-waiting/);
+  const link = await finishSend(page);
+  expect(link).toContain('?uuid=');
+  expect(problems).toEqual([]);
+});
+
+// Share-Snags-4 (22 Dec 2026): on Vanadium the empty frame showed as a white 300 × 65 box while
+// the check ran by itself. The panel's line shows after 2 s, with no frame and no gap under it.
+test('gate: a slow check shows its line and no box, then uploads by itself', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await pick(page, '/?ts=slow');
+  await page.locator('#upload-btn').click();
+  await expect(page.locator('#turnstile-wrap')).toBeVisible();
+  await expect(page.locator('#upload-btn')).toHaveText('Checking…');
+  await expect(page.locator('iframe#cf-gate')).toHaveCSS('visibility', 'hidden');
+  const [under, pad] = await page.evaluate(() => {
+    const w = document.getElementById('turnstile-wrap'), s = getComputedStyle(w);
+    const gap = w.getBoundingClientRect().bottom - w.querySelector('p').getBoundingClientRect().bottom;
+    return [gap, parseFloat(s.paddingBottom) + parseFloat(s.borderBottomWidth)];
+  });
+  expect(Math.abs(under - pad)).toBeLessThan(0.5);
+  await expect(page.locator('#share-card')).toBeVisible({ timeout: 90_000 });
+  expect(problems).toEqual([]);
+});
+
+test('gate: the tap fails → the panel goes; the next press asks again, the tick, then the press, uploads', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await pick(page, '/?ts=clickfail');
+  const frame = page.locator('iframe#cf-gate');
+  const tick = page.frameLocator('iframe#cf-gate').getByText('Verify you are human (stub)');
+  await expect(page.locator('#turnstile-wrap')).toBeVisible();
+  await tick.click();
+  await expect(page.locator('#turnstile-wrap')).toBeHidden();
+  await expect(frame).toHaveClass(/is-waiting/);
+  await page.locator('#upload-btn').click();
+  await expect(page.locator('#turnstile-wrap')).toBeVisible();
+  await expect(frame).toHaveCSS('visibility', 'visible');
+  await tick.click();
   await expect(page.locator('#turnstile-wrap')).toBeHidden();
   const link = await finishSend(page);
   expect(link).toContain('?uuid=');
@@ -582,6 +625,37 @@ test('gate: sign-in gets its token through the gate; the frame takes no room unt
   await page.locator('#si-email').fill('dev@refueler.io');
   await page.locator('#si-send').click();
   await expect(page.locator('#signin-sheet')).toHaveAttribute('data-state', 'sent');
+  expect(problems).toEqual([]);
+});
+
+test('gate: sign-in asked for a tap → the box shows; after the tick it goes', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await fetch(`${FAKE}/_ctl?signout=1`);
+  await page.goto('/signin/?ts=click');
+  const frame = page.locator('#si-check iframe#cf-gate');
+  await expect(page.locator('#si-check')).toHaveClass(/is-asking/);
+  await expect(frame).toHaveCSS('visibility', 'visible');
+  const box = await frame.boundingBox();
+  expect([box.width, box.height]).toEqual([300, 65]);
+  await expect(page.locator('#si-send')).toBeDisabled();
+  await page.frameLocator('#si-check iframe#cf-gate').getByText('Verify you are human (stub)').click();
+  await expect(page.locator('#si-send')).toBeEnabled();
+  await expect(page.locator('#si-check')).not.toHaveClass(/is-asking/);
+  expect((await page.locator('#si-check').boundingBox())?.height ?? 0).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test('gate: sign-in, the tap fails → no empty panel is left', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await fetch(`${FAKE}/_ctl?signout=1`);
+  await page.goto('/signin/?ts=clickfail');
+  await expect(page.locator('#si-check')).toHaveClass(/is-asking/);
+  await page.frameLocator('#si-check iframe#cf-gate').getByText('Verify you are human (stub)').click();
+  await expect(page.locator('#si-check')).not.toHaveClass(/is-asking/);
+  expect((await page.locator('#si-check').boundingBox())?.height ?? 0).toBe(0);
+  await expect(page.locator('#si-send')).toBeDisabled();
   expect(problems).toEqual([]);
 });
 

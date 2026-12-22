@@ -71,7 +71,7 @@ export async function _carryOn(job, domRefs, state, helpers) {
   const short       = job.uuid.slice(0, 8);
   // Share-Progress-1: the bar counts bytes as they leave (inFlight = this part's
   // bytes so far), calmly: makeSteadyProgress (progress.js) climbs at the measured
-  // speed, words every 2 s, time left every 5 s and none while waiting to retry.
+  // speed, words every 4 s, time left every 8 s and none while waiting to retry.
   let inFlight = 0, waiting = false;
   const steady = makeSteadyProgress(totalBytes, (b, words) => {
     setProgress(b / totalBytes * 100);
