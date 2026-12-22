@@ -110,5 +110,5 @@ export function transfersPage() {
   guard(input);                                             // a paste only fills the box; Find or Enter runs it
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') find(); });
   const shows = seg('Show', Object.entries(SHOW), S.show, (k) => { S.show = k; S.n = PAGE; S.extra = S.hit = null; redraw(); });
-  return ['Transfers', [h('div', { class: 'inline' }, h('div', { class: 'grow' }, field('Find a transfer: paste its link or its ID', input)), btn('Find', find)), msg, h('div', { class: 'tabs gap' }, shows), list]];
+  return ['Transfers', [h('div', { class: 'inline' }, h('div', { class: 'grow' }, field('Find a transfer: paste its link or its ID', input)), btn('Find', find)), msg, h('div', { class: 'tabs gap' }, shows), list], 'Execution Dock'];
 }

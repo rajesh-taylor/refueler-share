@@ -72,10 +72,10 @@ function draw() {
   let title = 'Cases';
   if (cases) Cases.shown();
   else {
-    const [t, kids] = page === 'growth' && sub === 'use' ? usePage() : ALL[page][1]();
+    const [t, kids, under] = page === 'growth' && sub === 'use' ? usePage() : ALL[page][1]();   // under: its London name
     title = t;
     checked();
-    $('view').replaceChildren(h('div', { class: 'head' }, h('h1', {}, t), asof), ...kids.flat(9).filter(Boolean));
+    $('view').replaceChildren(h('div', { class: 'head' }, h('h1', {}, t), asof, typeof under === 'string' ? h('p', { class: 'london' }, under) : under), ...kids.flat(9).filter(Boolean));
   }
   side();
   document.title = `${title} · Navy Office`;

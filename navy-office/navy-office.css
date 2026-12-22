@@ -38,8 +38,9 @@ a { color: inherit; }
 .nav .count { font: 400 13px/1.3 var(--mono); color: var(--fg); margin-left: 8px; border-bottom: 2px solid var(--gold); }
 .foot { margin-top: auto; padding: 24px 24px 0; display: grid; gap: 8px; justify-items: start; }
 #page { padding: 30px 40px 40px; min-width: 0; max-width: 1240px; border-left: 1px solid var(--rule); }
-.head { display: flex; align-items: baseline; gap: 20px; margin-bottom: 20px; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 20px; margin-bottom: 20px; }
 h1 { font: 300 32px/1.12 var(--serif); }
+.london { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; min-height: 1.4em; color: var(--fg3); }   /* its London name, under the plain one */
 .asof { margin-left: auto; font-size: 13px; color: var(--fg3); white-space: nowrap; } .asof .link { margin-left: 8px; }
 .link { font: 400 13px/1.4 var(--sans); color: var(--fg2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule2); text-underline-offset: 3px; text-align: left; }
 .link:disabled { cursor: default; text-decoration: none; }

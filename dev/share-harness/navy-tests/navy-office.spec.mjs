@@ -146,6 +146,34 @@ test('one failed request spoils one card; a missing route reads as no figures ye
   await expect(page.locator('#view')).toContainText('No figures yet');
 });
 
+test('the plain name leads; its London name sits underneath', async ({ page }) => {
+  await on(page, 'transfers');
+  await expect(page.locator('h1:visible')).toHaveText('Transfers');
+  await expect(page.locator('.london')).toHaveText('Execution Dock');
+  await expect(page.locator('.nav')).not.toContainText('Execution Dock');
+  await page.evaluate(() => { location.hash = 'storage'; }); await settled(page);
+  await expect(page.locator('.fig', { hasText: 'Waiting for the sweep' })).toContainText('Three Tides: kept 48 hours');
+  await expect(page.locator('.london')).toHaveCount(0);
+  await page.evaluate(() => { location.hash = 'health'; }); await settled(page);
+  await expect(page.locator('h1:visible')).toHaveText('Health');
+  await expect(page.locator('.london')).toHaveText(/^The Dragon holds: [\d.]+% of requests failed in the last day, and no notice is showing\.$/);
+});
+
+test('the Dragon: every state has its reason, and it never holds on a missing figure', async ({ page }) => {
+  await on(page, 'health');
+  const say = (...a) => page.evaluate(async (a) => (await import('/pages.js')).dragon(...a), a);
+  const ok = { state: 'operational' }, q = (failed, total) => ({ requests: { failed, total } });
+  expect(await say(ok, q(1, 1000), 1000)).toBe('The Dragon holds: 0.1% of requests failed in the last day, and no notice is showing.');
+  expect(await say(ok, q(4, 40), 1000)).toContain('The Dragon holds');            // four failures are too few to judge by
+  expect(await say(ok, q(20, 1000), 1000)).toBe('The Dragon sleeps: 2.0% of requests failed in the last day.');
+  expect(await say(ok, q(200, 1000), 1000)).toBe('The Dragon has fallen: 20.0% of requests failed in the last day.');
+  expect(await say({ state: 'degraded' }, q(0, 10), 1000)).toBe('The Dragon sleeps: a fault notice is showing.');
+  expect(await say({ state: 'maintenance' }, q(0, 10), 1000)).toBe('The Dragon has fallen: a maintenance notice is showing.');
+  expect(await say({ state: 'maintenance', maintenance: { scheduled_at: 2000 } }, q(0, 10), 1000)).toContain('holds: 0.0% of requests failed in the last day, and work is planned for later');
+  for (const [s, x] of [[null, q(0, 10)], [ok, null], [ok, { requests: null }]]) expect(await say(s, x, 1000)).toBe('The Dragon: no answer just now.');
+  expect(await say(ok, q(0, 0), 1000)).toContain('nothing to go on');
+});
+
 test('nothing yet: noughts, not errors', async ({ page }) => {
   await tell('/_navy?quiet=1');
   await on(page, 'overview');

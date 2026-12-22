@@ -63,7 +63,21 @@ export function sortCodes(x) {
   return [all.filter((r) => r.kind !== 'expected' && r.n > 0).sort(byN), all.filter((r) => r.kind === 'expected' && r.n > 0).sort(byN)];
 }
 const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+/** The Dragon: Share's state in one line, always with its plain reason. It says nothing it can't know. */
+export function dragon(status, health, now = nowS()) {
+  const q = health?.requests, m = status?.maintenance;
+  if (!status || !q) return 'The Dragon: no answer just now.';
+  const rate = q.total ? q.failed / q.total : 0, many = q.failed >= 5, said = `${pct(rate)} of requests failed in the last day`;
+  const planned = status.state === 'maintenance' && m?.scheduled_at > now;
+  if (status.state === 'maintenance' && !planned) return 'The Dragon has fallen: a maintenance notice is showing.';
+  if (many && rate >= 0.1) return `The Dragon has fallen: ${said}.`;
+  if (status.state === 'degraded') return 'The Dragon sleeps: a fault notice is showing.';
+  if (many && rate >= 0.01) return `The Dragon sleeps: ${said}.`;
+  if (!q.total) return 'The Dragon: no requests in the last day, so nothing to go on.';
+  return `The Dragon holds: ${said}, and ${planned ? 'work is planned for later' : 'no notice is showing'}.`;
+}
 export function healthPage() {
+  const under = slot(['/admin/status', '/admin/health'], (s, x) => dragon(s, x), { cls: 'london', optional: ['/admin/status', '/admin/health'] });
   const main = slot(['/admin/health'], (x) => {
     const chart = h('div', { class: 'chart' }), [bad, normal] = sortCodes(x), d = x.day;
     if (x.first_byte) timeLine(chart, { rows: x.first_byte, get: (r) => r.slow, step: x.step, title: 'How long a download takes to start, slowest 1 in 20, ms', label: 'Slowest 1 in 20', unit: ' ms', note: (r) => plural(r.n, 'part sent', 'parts sent') });
@@ -90,7 +104,7 @@ export function healthPage() {
       .sort((a, z) => z[0] - a[0]).slice(0, 200);
     lines.replaceChildren(rows.length ? table(['When', 'Seen by', 'What', 'Message'], rows.map((r) => [london('row', r[0]), ...r.slice(1)]), [0, 2, 3], 'The last day, line by line') : fine('Nothing in the last day.'));
   } } }, h('summary', {}, 'The last day, line by line'), lines);
-  return ['Health', [main, more]];
+  return ['Health', [main, more], under];
 }
 
 // ── Storage ─────────────────────────────────────────────────────────────────
@@ -104,7 +118,7 @@ export function storagePage() {
     return h('div', { class: 'split' }, h('div', { class: 'panel' }, h2('Held now'), c, fine('Sizes are of the locked files, as stored. Nothing here can be tied to one transfer.', 'under')),
       h('div', { class: 'side-figs' }, h('div', { class: 'figs2' }, [
         fig('Held now', gbText(x.total_bytes), plural(n, 'live transfer')), fig('Storage cost', storageCost(x.total_bytes), 'A month, at this size'),
-        fig('Of the space set aside', `${num(x.budget_band_pct ?? 0)}%`, `${num(GB((x.budget_gib ?? 0) * 1024 ** 3))} GB in all`), fig('Waiting for the sweep', num(x.expired?.transfers ?? 0), 'It runs at 03:30 each night')])));
+        fig('Of the space set aside', `${num(x.budget_band_pct ?? 0)}%`, `${num(GB((x.budget_gib ?? 0) * 1024 ** 3))} GB in all`), fig('Waiting for the sweep', num(x.expired?.transfers ?? 0), 'Three Tides: kept 48 hours, then cleared at 03:30')])));
   });
   return ['Storage', [main]];
 }
