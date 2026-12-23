@@ -115,4 +115,16 @@ describe('makeSteadyProgress pace', () => {
       expect(gaps(lefts.map((x) => x.at)).every((g) => g === 8000), JSON.stringify(lefts)).toBe(true);
     } finally { vi.useRealTimers(); }
   });
+  it('a step back changes the words at once, without moving the next step', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      const t0 = performance.now(), seen = [];
+      const steady = makeSteadyProgress(900e6, (b, w) => { if (w) seen.push([w, performance.now() - t0, b]); });
+      steady.set(50e6); vi.advanceTimersByTime(2000);     // step at 0.5 s
+      steady.set(10e6); vi.advanceTimersByTime(3000);     // a part starts again at 2 s
+      steady.stop();
+      expect(seen.map(([w, t]) => [w, t])).toEqual([['step', 500], ['now', 2100], ['step', 4500]]);
+      expect(seen[1][2]).toBeLessThanOrEqual(10e6);
+    } finally { vi.useRealTimers(); }
+  });
 });

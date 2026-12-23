@@ -75,7 +75,7 @@ export async function _carryOn(job, domRefs, state, helpers) {
   let inFlight = 0, waiting = false;
   const steady = makeSteadyProgress(totalBytes, (b, words) => {
     setProgress(b / totalBytes * 100);
-    if (words) setProgressWords(domRefs.progressDetail, b, totalBytes, waiting ? '' : steady.left());
+    if (words) setProgressWords(domRefs.progressDetail, b, totalBytes, waiting ? '' : steady.left(), words === 'now');
   });
   const progress = () => steady.set(Math.min(job.sent * CHUNK_SIZE + inFlight, totalBytes));
   const drop = domRefs.progressDrop;

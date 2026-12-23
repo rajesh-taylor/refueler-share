@@ -182,6 +182,10 @@ http.createServer(async (req, res) => {
       const capOk = auth.last.cookie && auth.session && auth.tier === 'citizen' ? 100 * 1024 ** 3 : 4 * 1024 ** 3;
       if (auth.last.bytes > capOk) return cjson(req, res, 413, { error: 'over cap' });
       if (ctl.fail === 'initiate') return cjson(req, res, 401, { error: 'invalid credential' });
+      // Share-Clock-1: the Worker's own rule (index.js INITIATE_EXPIRY_MAX), exact, no slack.
+      if (+req.headers['x-expiry-timestamp'] > Math.floor(Date.now() / 1000) + 7 * 86400) {
+        return cjson(req, res, 400, { error: 'X-Expiry-Timestamp exceeds maximum window for free tier (7 days)' });
+      }
       const total = +req.headers['x-total-chunks'], bytes = +req.headers['x-total-bytes'];
       T.set(id, { total, bytes, chunks: [], dad: !!req.headers['x-destroy-after-download'], pw: req.headers['x-p2sh-secret-hash'] || null,
         expiry: +req.headers['x-expiry-timestamp'], done: false, tier: 'free', created: Math.floor(Date.now() / 1000) });

@@ -167,6 +167,73 @@ test('send, then a stranger downloads the same bytes', async ({ page, browser, b
   expect(problems).toEqual([]);
 });
 
+// Share-Clock-1: a phone 1.1 s fast asked for 7 days and a second, and the Worker refused it (400).
+// The fake Worker has the same exact rule. `skew` moves this page's clock only.
+const skew = (ms) => { const real = Date.now.bind(Date); Date.now = () => real() + ms; };
+const siteHead = (r) => r.method() === 'HEAD' && new URL(r.url()).pathname === '/';
+for (const [name, ms] of [['1.1 s fast', 1100], ['an hour fast', 3_600_000], ['an hour slow', -3_600_000]]) {
+  test(`device clock ${name}: the upload is accepted`, async ({ page, browserName }) => {
+    const problems = [];
+    await sender(page, browserName, problems);
+    await page.addInitScript(skew, ms);
+    let asked = 0, expiry = 0;
+    page.on('request', (r) => {
+      if (siteHead(r)) asked++;
+      if (r.url().endsWith('/upload/initiate') && r.method() === 'POST') expiry = +r.headers()['x-expiry-timestamp'];
+    });
+    await send(page, makeFile('smoke-clock.bin', 1024));
+    expect(asked).toBe(1);
+    const want = Date.now() / 1000 + 7 * 86400 + Math.min(0, ms) / 1000;
+    expect(Math.abs(expiry - want)).toBeLessThan(30);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('the site\u2019s time can\u2019t be read: a right clock still uploads', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await page.route((u) => u.pathname === '/', (route) => (route.request().method() === 'HEAD' ? route.abort() : route.continue()));
+  await send(page, makeFile('smoke-clock-none.bin', 1024));
+  expect(problems).toEqual([]);
+});
+
+// Share-Clock-1: the figures under the bar dim and return without a pause and are never gone;
+// a new figure only ever arrives while they are faint.
+test('the progress figure breathes: never gone, never still, changes only when faint', async ({ page, browserName }) => {
+  const problems = [];
+  await sender(page, browserName, problems);
+  await ctl('fail=none&slow=0&rate=2');
+  await openUpload(page);
+  await page.locator('#file-input').setInputFiles(makeFile('smoke-breath.bin', 28 * MIB).path);
+  await page.locator('#upload-btn').click();
+  await page.waitForFunction(() => document.querySelector('#progress-detail .rx-breath'));
+  // One breath in share.css is one step in progress.js; the return to full waits just past it.
+  const stepMs = +readFileSync(new URL('../../../frontend/progress.js', import.meta.url), 'utf8').match(/FIGURE_MS = (\d+);/)[1];
+  const css = await page.locator('#progress-detail .rx-breath').first().evaluate((el) => [getComputedStyle(el).animationDuration, getComputedStyle(el).animationDelay]);
+  expect(css.map((x) => x.split(', ').map((v) => parseFloat(v) * 1000))).toEqual([[stepMs, 2000], [0, stepMs + 300]]);
+  const seen = await page.evaluate(async () => {
+    const fig = document.querySelector('#progress-detail .rx-breath'), out = [], t0 = performance.now();
+    while (performance.now() - t0 < 9000) {
+      out.push({ t: performance.now() - t0, o: +getComputedStyle(fig).opacity, w: fig.textContent });
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return out;
+  });
+  await ctl('fail=none&slow=0&rate=0');
+  const os = seen.map((x) => x.o);
+  expect(Math.min(...os)).toBeGreaterThan(0.2);
+  expect(Math.max(...os)).toBeGreaterThan(0.95);
+  const changes = seen.filter((x, i) => i && x.w !== seen[i - 1].w);
+  expect(changes.length).toBeGreaterThanOrEqual(2);
+  for (const c of changes) expect(c.o, `changed at opacity ${c.o}`).toBeLessThan(0.35);
+  // Never still for as long as a second (it was still for 2.6 s in every 4).
+  for (let i = 0, from = 0; i < seen.length; i++) {
+    if (Math.abs(seen[i].o - seen[from].o) > 0.02) from = i;
+    expect(seen[i].t - seen[from].t, `still at ${seen[from].o}`).toBeLessThan(1000);
+  }
+  expect(problems).toEqual([]);
+});
+
 // Share-Save-Blind-1: a client's folder reached "Downloaded." in her phone's mail app and
 // never appeared. The card now warns in an app's own browser, and the finished screen keeps
 // the file for Save again (it used to be gone 10 s after the first hand-over).
@@ -193,6 +260,8 @@ test('an app\u2019s own browser: Copy link carries the whole link; Save again wo
   const first = await saved(rx, () => rx.locator('#rc-download-btn').click());
   expect(sha(first)).toBe(sha(file.bytes));
   await expect(rx.locator('#rx-done-where')).toHaveText('On iPhone, it is in the Files app, under Downloads — not in Photos.');
+  await expect(rx.locator('#rx-done-deleted')).toBeHidden();
+  await expect(rx.locator('#rx-done')).not.toContainText('Not there?');
   await rx.waitForTimeout(11_000);
   const again = await saved(rx, () => rx.locator('#rx-done-again').click());
   expect(sha(again)).toBe(sha(file.bytes));
@@ -300,6 +369,7 @@ test('delete after download: "Not now" keeps it, Download closes the link', asyn
   const got = await saved(rx, () => rx.locator('#pre-dl-modal-btn').click());
   expect(sha(got)).toBe(sha(file.bytes));
   await expect(rx.locator('#rx-done-deleted')).toBeVisible();
+  await expect(rx.locator('#rx-done-line')).toHaveText(/Downloads folder.* Transfer permanently deleted from Refueler’s servers\.$/);   // one line
   await rx.context().close();
 
   await closesWhenGone(uuid);

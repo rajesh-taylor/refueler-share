@@ -81,16 +81,16 @@ export function _setBar(domRefs, pct) {
   $('dl-track').setAttribute('aria-valuenow', String(shown));
 }
 
-function _setProgress(domRefs, pct, doneBytes, totalBytes, tail = '') {
+function _setProgress(domRefs, pct, doneBytes, totalBytes, tail = '', now = false) {
   _setBar(domRefs, pct);
-  if (totalBytes > 0) setProgressWords($('dl-mb'), doneBytes, totalBytes, tail);   // only what changed fades
+  if (totalBytes > 0) setProgressWords($('dl-mb'), doneBytes, totalBytes, tail, now);
   else setCalmText($('dl-mb'), tail);
 }
 
 // Share-Progress-1: the bar counts bytes as they arrive, across every part in
 // flight; a failed try takes its bytes back. Shown calmly: makeSteadyProgress
 // (progress.js) climbs at the measured speed rather than a part at a time, words
-// every 2 s, time left every 5 s and none while waiting to retry. `share` = the
+// every 4 s, time left every 8 s and none while waiting to retry. `share` = the
 // bar's part for downloading (1, or 0.9 where decrypting comes after). Old links
 // without a size (total 0) estimate from the part count and show no byte figures.
 export function _makeDlProgress(domRefs, totalBytes, totalChunks, share) {
@@ -100,7 +100,7 @@ export function _makeDlProgress(domRefs, totalBytes, totalChunks, share) {
   const steady = makeSteadyProgress(cipherTotal, (b, words) => {
     const f = Math.min(b / cipherTotal, 1);
     if (!words) return _setBar(domRefs, f * share * 100);
-    _setProgress(domRefs, f * share * 100, Math.round(f * totalBytes), totalBytes, waiting ? '' : steady.left());
+    _setProgress(domRefs, f * share * 100, Math.round(f * totalBytes), totalBytes, waiting ? '' : steady.left(), words === 'now');
   });
   return {
     stopped: false,   // set when the download has failed: tries still waiting give up

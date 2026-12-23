@@ -45,5 +45,3 @@ export function whereItLands(ua = '', { touch = false, folder = false } = {}) {
   if (/Android/.test(ua)) return `${folder ? 'The folder' : 'It'} is in your Downloads folder.`;
   return `${folder ? 'The folder' : 'It'} is in your Downloads folder, unless your browser asked where to save it.`;
 }
-
-export const SAVE_AGAIN_NOTE = 'Not there? Save it again — it comes from this page, not the internet.';

@@ -12,6 +12,7 @@ import { UPLOAD_LABEL, _spendTurnstileToken } from './upload-turnstile.js';
 import { _updatePaidFeaturesVisibility, _pickerToUnix, _validateTidal, _showTidalError } from './upload-options.js';
 import { _carryOn, _stopped } from './upload-send.js';
 import { initiateOptions, usingAccount } from './upload-account.js';   // B12-4a-2
+import { uploadNowSecs } from './upload-clock.js';   // Share-Clock-1
 
 export async function startUpload(domRefs, state, helpers, transferOpts) {
   if (!state.selectedFile) return;
@@ -87,7 +88,8 @@ async function _setUp(domRefs, state, helpers, transferOpts) {
 
   _updatePaidFeaturesVisibility(issuedTier, transferOpts);
 
-  const expiryTimestamp = Math.floor(Date.now() / 1000) + FREE_EXPIRY;
+  // Share-Clock-1: never by a fast device clock alone; the Worker allows no slack.
+  const expiryTimestamp = await uploadNowSecs() + FREE_EXPIRY;
 
   const destroyAfterDownload = transferOpts.destroyToggle && transferOpts.destroyToggle.checked ? '1' : null;
   const availableFromUnix    = _pickerToUnix(transferOpts.availableFrom);

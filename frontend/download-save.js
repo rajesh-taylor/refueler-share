@@ -9,7 +9,7 @@ import { $, _showSheet, _showStopped, _showProgress, _setBar, _makeDlProgress, _
          _showDownloadError } from './download-sheets.js';
 import { _showNotesCard } from './download-notes.js';
 import { makeProgramCheck, PROGRAM_NOTE } from './download-program.js';
-import { whereItLands, SAVE_AGAIN_NOTE } from './download-where.js';
+import { whereItLands } from './download-where.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // _showIntegrityFailure — the honest, user-facing integrity failure state.
@@ -185,11 +185,12 @@ function _finish(willSelfDestruct, domRefs, program, saveAgain = null) {
     const folder = $('rx-done-name-label').textContent === 'Folder';
     $('rx-done-where').textContent = whereItLands(navigator.userAgent,
       { touch: navigator.maxTouchPoints > 1, folder });
-    $('rx-done-again-note').textContent = SAVE_AGAIN_NOTE;
+    $('rx-done-where').hidden = false;
     $('rx-done-again').addEventListener('click', saveAgain);
-    $('rx-done-where-wrap').hidden = false;
+    $('rx-done-again-wrap').hidden = false;
   }
   if (willSelfDestruct) $('rx-done-deleted').hidden = false;
+  $('rx-done-line').hidden = !(saveAgain || willSelfDestruct);
   _showSheet('rx-done');
 
   _showNotesCard(domRefs.dlSignoff);

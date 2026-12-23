@@ -649,12 +649,14 @@ a.stage-chip:hover, a.stage-chip:focus-visible { color: var(--fg); }
    setCalmText), with the arrival's easing — calm, not ticking. */
 .rx-fade { animation: rx-fade .45s cubic-bezier(.2,.7,.2,1); }
 @keyframes rx-fade { from { opacity: .25; } to { opacity: 1; } }
-/* Share-Progress-2 (10 Dec): the two figures under a progress bar (amount moved, time left)
-   fade out, change, and fade back in, unhurried — progress.js _fadeFigure. */
-.rx-fig-out { opacity: 0; transition: opacity .5s ease-in; }
-.rx-fig-in { animation: rx-fig-in .9s cubic-bezier(.2,.7,.2,1); }
-@keyframes rx-fig-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .rx-fade, .rx-fig-in { animation: none; } .rx-fig-out { opacity: 1; transition: none; } }
+/* Share-Clock-1 (23 Dec): the two figures under a progress bar (amount moved, time left) dim and
+   return in one slow, unbroken breath, never fully gone — progress.js setProgressWords. Its length
+   is FIGURE_MS there. It ends as faint as it starts, and holds, so the next one joins without a
+   step; when no next one comes (the bytes are all here), rx-lit brings the figures back for good. */
+.rx-breath { animation: rx-breath 4s cubic-bezier(.37,0,.63,1) both, rx-lit 2s cubic-bezier(.37,0,.63,1) 4.3s forwards; }
+@keyframes rx-breath { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes rx-lit { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rx-fade, .rx-breath { animation: none; } }
 
 .rx-mode :focus-visible { outline: 2px solid var(--accent, #C8A96E); outline-offset: 3px; }
 

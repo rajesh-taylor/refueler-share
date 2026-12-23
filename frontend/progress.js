@@ -102,40 +102,14 @@ function _fadeTo(el, text) {
   el.classList.add('rx-fade');
 }
 
-// The two changing figures under the bar fade out, change, and fade back in, slowly
-// (Share-Progress-2: .rx-fig-out / .rx-fig-in in share.css, 0.5 s out + 0.9 s in).
-// A figure that changes again mid-fade takes the newest words; reduced motion swaps at once.
-const FIG_OUT_MS = 500;
-const _figNext = new WeakMap(), _figSwap = new WeakMap();
-const _figShown = (el) => (_figNext.has(el) ? _figNext.get(el) : el.textContent);
-function _reducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-function _fadeFigure(el, text) {
-  if (_figShown(el) === text) return;
-  if (!el.textContent || _reducedMotion()) {   // nothing to fade out of: just arrive
-    clearTimeout(_figSwap.get(el)); _figSwap.delete(el); _figNext.delete(el);
-    el.classList.remove('rx-fig-out', 'rx-fig-in');
-    el.textContent = text;
-    if (text && !_reducedMotion()) { void el.offsetWidth; el.classList.add('rx-fig-in'); }
-    return;
-  }
-  _figNext.set(el, text);
-  if (_figSwap.has(el)) return;   // already fading out: the newest words go in
-  el.classList.remove('rx-fig-in');
-  el.classList.add('rx-fig-out');
-  _figSwap.set(el, setTimeout(() => {
-    _figSwap.delete(el);
-    el.textContent = _figNext.get(el); _figNext.delete(el);
-    el.classList.remove('rx-fig-out');
-    void el.offsetWidth;
-    el.classList.add('rx-fig-in');
-  }, FIG_OUT_MS));
-}
-
-// "360 MB of 404 MB · about 40 s left" where only what changed fades: the amount
-// sent, and the time left. " of 404 MB" stays still (Rajesh, 7 Oct).
-export function setProgressWords(el, done, total, left) {
+// "360 MB of 404 MB · about 40 s left": the amount moved and the time left share one slow,
+// unbroken dim and return (Share-Clock-1, 23 Dec: .rx-breath in share.css, one breath =
+// FIGURE_MS), never fully gone; " of 404 MB" stays still (Rajesh, 7 Oct). New figures arrive
+// at the faintest point, where the breath starts again. `now` = a figure that can't wait for
+// that (a part starting again): it changes at once and the breath carries on. Reduced motion:
+// the figures simply change.
+export const FIGURE_MS = 4000;   // must equal .rx-breath in share.css (smoke.spec.mjs checks)
+export function setProgressWords(el, done, total, left, now = false) {
   if (!el) return;
   if (!el.dataset.words) {
     el.textContent = '';
@@ -145,9 +119,13 @@ export function setProgressWords(el, done, total, left) {
   }
   const [doneEl, ofText, leftEl] = el.childNodes;
   const [a, b] = _progressBytes(done, total);
-  _fadeFigure(doneEl, a);
+  doneEl.textContent = a;
   ofText.textContent = ` of ${b}`;
-  _fadeFigure(leftEl, left ? ` · ${left}` : '');
+  leftEl.textContent = left ? ` · ${left}` : '';
+  if (now && doneEl.classList.contains('rx-breath')) return;
+  for (const f of [doneEl, leftEl]) f.classList.remove('rx-breath');
+  void el.offsetWidth;   // start the next breath
+  for (const f of [doneEl, leftEl]) f.classList.add('rx-breath');
 }
 
 // The bar, the % and the words under it, calm (Share-Progress-1, Rajesh 7 Oct).
@@ -155,24 +133,27 @@ export function setProgressWords(el, done, total, left) {
 // measured speed instead, never past the bytes that have really moved, and catches
 // a burst up over about 2 s. A real stall slows it, then stops it. A step back (a
 // part starting again) shows at once. render(shownBytes, words) runs every tickMs;
-// `words` is true at most every textMs (the byte figure), with the time left
-// changing at most every leftMs. set() starts it, stop() ends it.
+// `words` is 'step' every textMs (the byte figure, one breath), with the time left
+// changing at most every leftMs; 'now' when the words can't wait; else ''. set() starts
+// it, stop() ends it.
 // Share-Progress-2 (Rajesh, 10 Dec, "unhurried"): figure every 5 s (was 2), time left every 10 s (was 5).
-// Share-Snags-4 (22 Dec): 4 s and 8 s, a one-week trial; the pace is chosen on 31 Dec.
-export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 4000, leftMs = 8000 } = {}) {
+// Share-Snags-4 (22 Dec): 4 s and 8 s, a trial; the pace is chosen on 31 Dec. Since Share-Clock-1
+// the pace is the breath itself: 4 or 5 s is how slowly the figures dim and return.
+export function makeSteadyProgress(total, render, { tickMs = 100, textMs = FIGURE_MS, leftMs = 2 * FIGURE_MS } = {}) {
   const meter = makeRateMeter(10_000, 5_000, leftMs);
-  let actual = 0, shown = 0, last = 0, textAt = -Infinity, timer = null;
+  let actual = 0, shown = 0, last = 0, textAt = -Infinity, urgent = false, timer = null;
   const tick = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     shown = Math.min(actual, shown + dt * Math.max(meter.rate(now), (actual - shown) / 2));
-    const words = now - textAt >= textMs;
-    if (words) textAt = now;
+    const words = now - textAt >= textMs ? 'step' : urgent ? 'now' : '';
+    if (words === 'step') textAt = now;
+    urgent = false;
     render(shown, words);
   };
   return {
     set(bytes) {
-      if (bytes < actual) { shown = Math.min(shown, bytes); textAt = -Infinity; }
+      if (bytes < actual) { shown = Math.min(shown, bytes); urgent = true; }
       actual = bytes;
       meter.add(bytes);
       if (!timer) {   // first bytes: the words keep the step they're on for 0.5 s, then the figure
@@ -182,7 +163,7 @@ export function makeSteadyProgress(total, render, { tickMs = 100, textMs = 4000,
     },
     left()   { return meter.left(total - actual); },
     reset()  { meter.reset(); },
-    redraw() { textAt = -Infinity; if (timer) tick(); },
+    redraw() { urgent = true; if (timer) tick(); },
     stop()   { clearInterval(timer); timer = null; },
   };
 }
