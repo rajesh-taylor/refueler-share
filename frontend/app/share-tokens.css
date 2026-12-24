@@ -101,6 +101,9 @@
 
   --dial-img:  none;   /* §12.1: Paper stays flat */
   --dial-lift: none;
+  /* The strength of the glow (the lift towards the centre): 0 none, 1 full. The ONE place to turn
+     it down: the page (html::before) and the header (app.css) both read it. Carbon only. */
+  --glow: .85;
 
   /* Names share.css (shared with the old page) still reads. Mapped onto the
      tokens above so there is one source; no status colours behind them (§4.6). */
@@ -161,8 +164,8 @@ body { min-height: 100vh; background: transparent; }
 body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--dial-img); background-size: 64px 64px; }
 /* The lift: the same tile, shifted so its grain doesn't line up with body::before's, faded
    from the centre out as the gradient was (ellipse at 50% 40%, gone by 70%). The tile's mean
-   is 3/255 ink; .85 brings the centre to the old 1 %. */
-html::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--dial-lift); background-size: 64px 64px; background-position: 29px 41px; opacity: .85;
+   is 3/255 ink; --glow .85 brings the centre to the old 1 %. */
+html::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--dial-lift); background-size: 64px 64px; background-position: 29px 41px; opacity: var(--glow);
   -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000, transparent 70%); mask-image: radial-gradient(ellipse at 50% 40%, #000, transparent 70%); }
 /* Retina: one tile pixel per screen pixel. Scaled up, the grain was smoothed away. */
 @media (min-resolution: 2dppx) { body::before, html::before { background-size: 32px 32px; } }

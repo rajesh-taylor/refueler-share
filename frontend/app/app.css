@@ -22,15 +22,41 @@
 /* ── Header: one refueler.io-style row (Rajesh, 14 Oct) ─────────────────────
    Same look as refueler.io's global.css header (56 px, Satoshi wordmark, small-caps
    links, CARBON / PAPER pill), with the app's tokens. Phones: links go to the drawer,
-   and the theme pill moves into it so wordmark · chip · account · menu fit at 320 px. */
+   and the words become a crescent moon (.moon), so wordmark · account · moon · menu fit at 320 px. */
 .site-header {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
+  background: var(--bg);              /* solid: text scrolling under the header stays hidden */
+  border-bottom: .5px solid var(--rule);
   padding: 0 clamp(20px, 4vw, 48px);
+  transition: background-color .35s var(--ease);   /* turns with the page (html, share-tokens.css) */
 }
+/* One sheet (Suite-Build-1, 24 Dec 2026; Suite-Design-v1 §4): the header carries the page's own
+   grain (= body::before) and glow (= html::before), so its only edge is the line. The glow's mask is
+   the page's, a whole screen high, seen through the header; it reads the same --glow. The open menu
+   stays flat. Change the page's grain in share-tokens.css → change it here. */
+.site-header::before, .site-header::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--dial-img);
+  background-size: 64px 64px;
+}
+.site-header::after {
+  background-image: var(--dial-lift);
+  background-position: 29px 41px;
+  opacity: var(--glow);
+  -webkit-mask: radial-gradient(ellipse at 50% 40%, #000, transparent 70%) 0 0 / 100% 100vh no-repeat;
+  mask: radial-gradient(ellipse at 50% 40%, #000, transparent 70%) 0 0 / 100% 100vh no-repeat;
+  -webkit-mask-size: 100% 100dvh;     /* phones: the page's glow follows the toolbar, so this does too */
+  mask-size: 100% 100dvh;
+}
+@media (min-resolution: 2dppx) { .site-header::before, .site-header::after { background-size: 32px 32px; } }
+@media (min-resolution: 3dppx) { .site-header::before, .site-header::after { background-size: 21.333px 21.333px; } }
+@media print { html::before, body::before, .site-header::before, .site-header::after { display: none; } }
 .header-inner {
   max-width: 1200px;
   margin: 0 auto;
@@ -70,7 +96,7 @@
   font: 500 10.5px/1 var(--heading);
   letter-spacing: .1em;
   text-transform: uppercase;
-  border: 1px solid var(--rule);
+  border: .5px solid var(--rule);
   border-radius: 100px;
   padding: 7px 14px;
   background: transparent;
@@ -81,6 +107,24 @@
   flex-shrink: 0;
   transition: border-color var(--d-touch) var(--ease), color var(--d-touch) var(--ease);
 }
+/* The same switch on phones (≤ 640 px): a crescent moon, ink only. Carbon: a dark moon with a lit
+   edge; Paper: a lit moon with a dark edge. The shadow crosses as the page turns. */
+.moon {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.moon svg { display: block; width: 22px; height: 22px; }
+.moon-lit { fill: var(--fg); }
+.moon-shadow { fill: var(--bg); transform: translateX(5px); transition: transform .35s var(--ease); }
+[data-theme="carbon"] .moon-shadow { transform: translateX(-5px); }
+.moon-edge { fill: none; stroke: var(--fg-muted); stroke-width: 1.25; }
 .nav-hamburger {
   display: none;
   flex-direction: column;
@@ -99,6 +143,7 @@
   .site-nav a:hover, .nav-drawer a:hover { color: var(--fg); }
   .theme-pill:hover { border-color: var(--rule-strong); color: var(--fg); }
   .nav-hamburger:hover { border-color: var(--fg-muted); }
+  .moon:hover .moon-edge { stroke: var(--fg); }
 }
 .nav-drawer {
   display: none;
@@ -112,7 +157,6 @@
   flex-direction: column;
 }
 .nav-drawer a { font-size: 12.5px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
-.nav-drawer .drawer-theme { align-self: flex-start; margin-top: var(--s4); display: none; }
 .site-header.nav-open .nav-drawer { display: flex; }
 
 /* Account (§11): who this browser is — styled as a header link. */
@@ -125,27 +169,23 @@
 }
 @media (max-width: 640px) {
   .site-header { padding: 0 var(--s4); }
-  .site-nav { gap: 12px; }
+  .site-nav { gap: var(--s2); }
   .site-nav a:not(.app-account) { display: none; }   /* links live in the drawer */
-  .site-nav .theme-pill { display: none; }           /* …and so does the theme pill */
+  .theme-pill { display: none; }                     /* the moon takes over, on the receiver too */
+  .moon { display: grid; }
   .nav-drawer { padding: var(--s3) var(--s4) var(--s4); }
-  .nav-drawer .drawer-theme { display: inline-block; }
-  /* Receiver (R-14): no menu, so the pill stays in the header. */
-  .rx-mode .site-nav .theme-pill { display: inline-block; }
 }
 @media (max-width: 420px) {
   .header-inner { gap: var(--s3); }
   .app-brand { gap: var(--s2); }
   .wordmark-divider { margin: 0 5px; }
-  .theme-pill { padding: 6px 10px; letter-spacing: .06em; }
 }
-/* Smallest phones (≤ 360 px): the account link joins the theme pill in the menu. */
+/* Smallest phones (≤ 360 px): the account link moves into the menu. */
 .nav-drawer .drawer-account { display: none; }
 @media (max-width: 360px) {
   .wordmark { font-size: 13px; letter-spacing: .03em; }
   .wordmark-divider { margin: 0 3px; }
   .wordmark-section { letter-spacing: .04em; }
-  .theme-pill { font-size: 9.5px; letter-spacing: .04em; padding: 6px 8px; }
   .site-nav .app-account { display: none !important; }
   .nav-drawer .drawer-account:not([hidden]) { display: block; }
 }

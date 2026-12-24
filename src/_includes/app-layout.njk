@@ -37,8 +37,9 @@
 <body class="app{% if bodyClass %} {{ bodyClass }}{% endif %}">
 
 <!-- Header (X5-1a, Rajesh 14 Oct): one refueler.io-style row — "Refueler / Share" in Satoshi,
-     the refueler.io site links (absolute; plain navigations), the account slot
-     and the CARBON / PAPER pill. No section pill: Plans and Status live in the footer.
+     the refueler.io site links (absolute; plain navigations), the account slot and the
+     theme switch: the words CARBON / PAPER, or a crescent moon on phones (Suite-Build-1).
+     The menu button is last. No section pill: Plans and Status live in the footer.
      Rebuilt in the app's own files (app.css, app-header.js) — no refueler.io CSS/JS, no onclick. -->
 <header class="site-header" id="site-header">
   <div class="header-inner">
@@ -47,25 +48,25 @@
     </span>
     <nav class="site-nav" aria-label="Refueler">
       <a href="/" class="active nav-here">Share</a>
-      <a href="https://refueler.io/legend/">Legend</a>
       <a href="https://refueler.io/notes/">Notes</a>
+      <a href="https://refueler.io/labs/">Labs</a>
       <a href="https://refueler.io/editorial/" class="nav-secondary">Editorial</a>
       <a href="https://refueler.io/support/" class="nav-secondary">Support</a>
       <a href="https://refueler.io/privacy/" class="nav-secondary">Privacy</a>
       {% if accountSlot %}<a class="app-account" id="app-account" href="/signin/" hidden></a>{% endif %}
-      <button class="nav-hamburger" id="nav-hamburger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer"><span></span><span></span><span></span></button>
       <button class="theme-pill" id="app-theme" type="button" aria-label="Switch between Carbon and Paper">Carbon / Paper</button>
+      <button class="moon" id="app-moon" type="button" aria-label="Switch to Paper"><svg viewBox="0 0 24 24" aria-hidden="true"><clipPath id="moon-disc"><circle cx="12" cy="12" r="9"/></clipPath><g clip-path="url(#moon-disc)"><circle class="moon-lit" cx="12" cy="12" r="9"/><circle class="moon-shadow" cx="12" cy="12" r="9"/></g><circle class="moon-edge" cx="12" cy="12" r="9"/></svg></button>
+      <button class="nav-hamburger" id="nav-hamburger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer"><span></span><span></span><span></span></button>
     </nav>
   </div>
   <div class="nav-drawer" id="nav-drawer">
     <a href="/" class="active">Share</a>
-    <a href="https://refueler.io/legend/">Legend</a>
     <a href="https://refueler.io/notes/">Notes</a>
+    <a href="https://refueler.io/labs/">Labs</a>
     <a href="https://refueler.io/editorial/">Editorial</a>
     <a href="https://refueler.io/support/">Support</a>
     <a href="https://refueler.io/privacy/">Privacy</a>
     {% if accountSlot %}<a class="app-account drawer-account" id="app-account-drawer" href="/signin/" hidden></a>{% endif %}
-    <button class="theme-pill drawer-theme" id="app-theme-drawer" type="button" aria-label="Switch between Carbon and Paper">Carbon / Paper</button>
   </div>
 </header>
 
