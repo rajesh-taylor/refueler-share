@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "predeploy": "node ../bin/check-navy-picture.mjs",
     "deploy": "../bin/cf-token.sh deploy wrangler deploy",
     "deploy:dry": "wrangler deploy --dry-run",
     "test": "vitest run",

@@ -50,6 +50,10 @@ frontend/signin/
 # bin/ship-app.sh copies it into each release and checks its hash (official file, unmodified).
 frontend/app/fonts/Satoshi-*
 
+# Navy Office's sign-in picture: Rajesh's own photograph, not under this repo's licence. Kept on his Mac
+# only; the Worker deploy uploads it, and bin/check-navy-picture.mjs says if it's missing.
+navy-office/img/
+
 # Playwright run output (never commit)
 test-results/
 

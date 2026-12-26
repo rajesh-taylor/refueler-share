@@ -32,7 +32,7 @@ test('signing in: a wrong key is refused, the right one opens Overview, Sign out
   await expect(page.locator('#shell')).toBeHidden();
   await page.fill('#key', 'nonsense');
   await page.press('#key', 'Enter');
-  await expect(page.locator('#gate-msg')).toHaveText('That key isn’t right.');
+  await expect(page.locator('#gate-msg')).toHaveText('Key ceremony has failed.');
   await page.fill('#key', ADMIN);
   await page.click('#go');
   await expect(page.locator('h1:visible')).toHaveText('Overview');
@@ -43,6 +43,23 @@ test('signing in: a wrong key is refused, the right one opens Overview, Sign out
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.locator('#gate')).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('dash_key'))).toBeNull();
+});
+
+test('the sign-in picture: asked for only while signing in, and the page works without it', async ({ page }) => {
+  const asked = [];
+  await page.route('**/img/sign-in.webp', (r) => { asked.push(1); return r.fulfill({ status: 404, body: '' }); });
+  await page.goto('/');
+  await expect(page.getByLabel('Key', { exact: true })).toBeFocused();                    // the label is there for screen readers
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  for (const [w, h] of [[1440, 900], [375, 812], [667, 375]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect(page.locator('#go')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  }
+  await page.fill('#key', ADMIN);
+  await page.press('#key', 'Enter');
+  await expect(page.locator('#shell')).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toBe('none');
 });
 
 for (const theme of ['paper', 'carbon']) {

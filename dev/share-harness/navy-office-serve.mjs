@@ -17,7 +17,7 @@ import { ADMIN_PATH } from '../../bin/lib/route-inventory-lib.mjs';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '../../navy-office');
 const FAKE = process.env.FAKE_WORKER || 'http://localhost:8766', PORT = +process.env.NAVY_PORT || 8767;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 async function proxy(req, res, path) {
   const chunks = [];

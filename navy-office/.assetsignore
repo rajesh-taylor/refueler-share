@@ -6,3 +6,5 @@
 !fonts/
 !fonts/*.woff2
 !fonts/OFL-*.txt
+!img/
+!img/sign-in.webp

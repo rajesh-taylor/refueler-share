@@ -105,7 +105,7 @@ async function signIn() {
   msg.textContent = 'Checking…';
   const status = await enter(key);
   if (status === 200) return;
-  msg.textContent = status === 401 ? 'That key isn’t right.' : status === 429 ? 'Too many tries. Wait a minute.' : 'Couldn’t reach Share. Try again shortly.';
+  msg.textContent = status === 401 ? 'Key ceremony has failed.' : status === 429 ? 'Too many tries. Wait a minute.' : 'Couldn’t reach Share. Try again shortly.';
   if (status === 401) $('key').select();
 }
 $('go').addEventListener('click', signIn);
